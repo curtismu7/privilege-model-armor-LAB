@@ -20,7 +20,7 @@ test('the diagram is diagram-studio/1 data, loaded by name, valid under the stud
 });
 
 test('the shape the page reads has one step per arrow, in the data\'s order, with the boxes\' own positions', () => {
-  const d = buildDiagram(castFor('retail'), 'model-armor-inspector');
+  const d = buildDiagram(castFor('airlines'), 'model-armor-inspector');
   const raw = rawDiagram('model-armor-inspector');
   assert.equal(d.steps.length, raw.steps.flatMap((s) => s.edges).length);
   assert.deepEqual(d.nodes.map((n) => [n.id, n.x, n.y]), raw.nodes.map((n) => [n.id, n.x, n.y]));
@@ -57,6 +57,6 @@ test('GET /api/diagram by name; default name; an unknown name is a 404 and never
 test('only the step-numbering prefix is stripped from an arrow label, and only when every label of the diagram carries one', () => {
   const doc = rawDiagram('model-armor-inspector');
   assert.ok(doc.edges.every((e) => /^\d+[a-z]?\s+/.test(e.label)));
-  const d = buildDiagram(castFor('retail'), 'model-armor-inspector');
+  const d = buildDiagram(castFor('airlines'), 'model-armor-inspector');
   assert.deepEqual(d.steps.map((s) => s.label), doc.steps.flatMap((s) => s.edges).map((i) => doc.edges[i].label.replace(/^\d+[a-z]?\s+/, '')));
 });

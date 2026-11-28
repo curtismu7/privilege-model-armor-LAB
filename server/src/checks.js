@@ -38,7 +38,7 @@ export function runChecks(env = process.env) {
     const names = JSON.stringify([Object.keys(lab.llmKey), Object.keys(lab.keyInspector.view())]);
     return { ok: !/secret|credential|password|token|apiKey|project/i.test(names), detail: 'the key and its inspector setting carry no credential field' };
   }));
-  // Stories are data with {{cast}} tokens (rule 10): every token is defined by all three vertical packs, every story names a real scenario and has a talk-track section.
+  // Stories are data with {{cast}} tokens (rule 10): every token is defined by all four vertical packs, every story names a real scenario and has a talk-track section.
   checks.push(attempt('stories', () => {
     const talk = loadTalkTrack();
     const scan = scanStories(STORIES, undefined, Object.fromEntries(talk.map((t) => [`talk-track ${t.id}`, t])));
