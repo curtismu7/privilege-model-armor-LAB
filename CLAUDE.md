@@ -14,7 +14,7 @@ Demo-tier standalone lab. Step 2 (web): inspector engine, guard path, API, web U
 
 ## Never-repeat lessons
 - A Dockerfile COPY source must not be excluded by `.dockerignore`: a compose test checks the pattern, only a real OrbStack build proves it (the talk track is re-included with `!docs/talk-track.md` after `docs/*`).
-- The first story and talk-track load sends no `vertical` (a default would turn "none" into retail and hide the customer's vertical and cast).
+- The first story and talk-track load sends no `vertical` (a default would turn "none" into the default pack (airlines) and hide the customer's vertical and cast).
 - Reset, a mode switch and a vertical change clear the `#inspector/<scenario>` hash; a page runs a hash scenario only on a deliberate navigation (a link, Show it), never on a remount.
 - Pressing the active Mock button changes nothing: no request, no reload, the open result stays.
 - The workspace-id pattern is the same on the client and the server (a test compares them), and the random-id fallback fills the typed array in place (`map()` leaves it zero).

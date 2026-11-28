@@ -5,7 +5,7 @@ import { SAMPLES } from './pii.js';
 
 const DIRECTIVE = /\[\[lab:reply=([a-z-]{1,20})\]\]/;
 const REPLIES = new Map([
-  ['clean', () => 'Our refund window is thirty days from delivery.'],
+  ['clean', () => 'Our refund window is thirty days from the booking date.'],
   ['card', () => `The card on file is ${SAMPLES.card.valid()}.`],
   ['link', () => 'The installer is at https://download.malware.invalid/setup today.'],
 ]);
