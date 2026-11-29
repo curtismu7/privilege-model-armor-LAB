@@ -6,7 +6,7 @@
 
 ## Before you start
 
-You are about to show one external inspector on an LLM key, and the authority setting that decides whether its findings block or only advise. Say first what is sourced and what is not. The only claims taken from the 2026-11-21 release notes are these: a key can use an external inspector in AI Guard, a key has one, and an authority setting can hold it advisory. Everything else on the screen is this lab's own model and is labelled UNVERIFIED. The banner stays on screen in presenter mode too.
+You are about to show one external inspector on an LLM key, and the authority setting that decides whether its findings block or only advise. Say first what is sourced and what is not. The only claims taken from the 2026-11-21 release notes are these: a key can use an external inspector in AI Guard, a key has one, and an authority setting can hold it advisory. Everything else on the screen is this lab's own model and is labelled UNVERIFIED. Open with the MOCK modal and read its line aloud before you press Got it.
 
 The story is told for {{castBrand}}, an invented example. The verticals change the words, not the inspectors and not the numbers.
 
