@@ -9,6 +9,14 @@ const h = useLabHarness();
 const PAGES = ["Inspector", "Diagram", "Stories and talk track", "Limits (UNVERIFIED)"];
 
 describe("shell: banner, mode toggle, presenter, talk track, reset", () => {
+  it("the default Inspector page names the customer in its intro; another pack shows its own brand", async () => {
+    const user = await h.mount();
+    expect(text("head-intro")).toMatch(/^AirGuard Airlines runs the passenger chat assistant through one LLM key\. The key holds one external inspector/);
+    await user.selectOptions(screen.getByTestId("vertical-select"), "finance");
+    await waitFor(() => expect(text("head-intro")).toMatch(/^Fabrikam Bank runs the advisor briefing assistant through one LLM key\./));
+    expect(text("head-intro")).not.toContain("AirGuard");
+  });
+
   it("shows the simulation banner FIRST in the page on every page, with the server's own words", async () => {
     const user = await h.mount();
     for (const p of PAGES) {
