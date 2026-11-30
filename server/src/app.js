@@ -129,7 +129,7 @@ export function createApp({
 
   const withTrace = (s) => {
     const run = s.http ?? s.vertex?.run;
-    return run ? { ...s, trace: { exchanges: exchangesFor(run) } } : s;
+    return run ? { ...s, trace: { exchanges: exchangesFor(run, { vertex: Boolean(s.vertex) }) } } : s;
   };
   const pathSummary = (steps) => {
     const last = steps.at(-1);
@@ -155,7 +155,7 @@ export function createApp({
     const ws = wsOf(req, res);
     const vertex = runVertex(createLab(), req.body);
     const runId = recordRun(ws, { kind: 'vertex-call', events: (baseMs) => eventsForPath([{ vertex }], { baseMs }), summary: pathSummary([{ vertex }]) });
-    res.json({ ...vertex, runId, trace: { exchanges: exchangesFor(vertex.run) } });
+    res.json({ ...vertex, runId, trace: { exchanges: exchangesFor(vertex.run, { vertex: true }) } });
   });
 
   app.get('/api/key', (req, res) => res.json(wsOf(req, res).lab.keyInspector.view()));

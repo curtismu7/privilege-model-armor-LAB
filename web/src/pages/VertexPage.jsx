@@ -13,7 +13,7 @@ const ROLE_TEXT = {
   "roles/viewer": "roles/viewer: a role is bound, but it does not grant the call",
   none: "none: no role is bound to the service account",
 };
-const BASIS = "Simulated: the lab's own mock gateway computed every decision, so each is marked checked. The hosts are .example names and the credentials shown are lab mocks, never real ones. How the real product words its response is UNVERIFIED.";
+const BASIS = "Simulated: the lab's own mock gateway computed every decision, so each is marked checked. The hosts are .example names and the one bearer shown (the service account\'s token) is a lab mock, never a real one. How the real product words its response is UNVERIFIED.";
 
 // What the page says first about one Vertex AI call. The three outcomes that teach: served, refused by Vertex for the service account, stopped by the key's own policy.
 export function vertexVerdict(v) {
@@ -95,7 +95,7 @@ function Vertex({ data }) {
   return (
     <div className="stack">
       <Card tone="lesson" kicker="Vertex AI, credentials you do not store" title="The key holds no credential: the gateway's attached service account reaches Vertex AI" testId="vertex-intro">
-        <p>On the AWS page of the sibling lab the same idea is an assumed IAM role. Here the key names a provider and a model and nothing else: <Chip state="ok" wrap>no credential field</Chip>. The service account attached to where the gateway runs asks Vertex AI for a short-lived token at call time. Policy and accounting still apply to every call.</p>
+        <p>On AWS the same idea is an assumed IAM role (privilege-bedrock-assume-role-LAB, whose own Vertex tab evaluates the service account's role policy; this page shows the same codes in the guard path of one key). Here the key names a provider and a model and nothing else: <Chip state="ok" wrap>no credential field</Chip>. The service account attached to where the gateway runs asks Vertex AI for a short-lived token at call time. Policy and accounting still apply to every call.</p>
         <p className="muted">Mock only: no Google Cloud project and no Vertex AI is called. The deck's claims are Ping's and UNVERIFIED on our tenant; the roles, codes and numbers are this lab's own.</p>
       </Card>
 

@@ -7,7 +7,7 @@
 import { BOUNDS } from './bounds.js';
 import { invalidRequest } from './errors.js';
 import { safeShow } from './guardPath.js';
-import { readFindings } from './inspectors.js';
+import { createInspector, readFindings } from './inspectors.js';
 
 export const LIVE_KEY_STATES = ['valid', 'missing', 'revoked'];
 export const LIVE_ALLOWED_MODELS = Object.freeze(['gemini-live-lab-flash']); // the key's model list (lab data)
@@ -26,7 +26,7 @@ const words = (s) => (s.trim() ? s.trim().split(/\s+/).length : 0);
 export function validateLiveRequest(body) {
   if (body === null || typeof body !== 'object' || Array.isArray(body)) throw invalidRequest('send { "keyState", "model", "turns" }');
   const extra = Object.keys(body).filter((k) => !['keyState', 'model', 'turns'].includes(k));
-  if (extra.length) throw invalidRequest(`unknown field "${extra[0].slice(0, 40)}"`);
+  if (extra.length) throw invalidRequest(`unknown field "${safeShow(extra[0], 40)}"`);
   if (!LIVE_KEY_STATES.includes(body.keyState)) throw invalidRequest(`keyState must be one of ${LIVE_KEY_STATES.join(', ')}`);
   if (typeof body.model !== 'string' || !body.model.trim()) throw invalidRequest('model must be a non-empty string');
   if (body.model.length > BOUNDS.maxModelNameChars) throw invalidRequest(`model is over ${BOUNDS.maxModelNameChars} characters`);
@@ -39,13 +39,14 @@ export function validateLiveRequest(body) {
   return { keyState: body.keyState, model: body.model, turns: body.turns };
 }
 
-// What the HTTP path would have said about this text with the key's inspector (a fresh default key: Model Armor stub, enforcing). A lab comparison:
-// the inspector is NOT called on the Live path, and this call costs the session nothing (no clock, no tokens).
+// What the HTTP path would have said about this text with the key's inspector (a fresh default key: Model Armor stub, enforcing). A lab comparison asked of a SEPARATE,
+// detached copy of that inspector: the key's own inspector is never called on the Live path (a test spies on it), and this question costs the session nothing (no clock, no tokens).
 function httpWould(lab, text) {
-  const inspector = lab.keyInspector.inspector;
-  if (!inspector) return { verdict: 'not-inspected', categories: [] };
+  const on = lab.keyInspector.inspector;
+  if (!on) return { verdict: 'not-inspected', categories: [] };
+  const asked = createInspector(on.id);
   try {
-    const found = readFindings(inspector.call({ text, direction: 'request' }).raw, inspector.id);
+    const found = readFindings(asked.call({ text, direction: 'request' }).raw, asked.id);
     return found.length ? { verdict: lab.keyInspector.authority === 'enforcing' ? 'blocked' : 'logged', categories: [...new Set(found.map((f) => f.category))] } : { verdict: 'passed', categories: [] };
   } catch { return { verdict: 'unreadable', categories: [] }; }
 }

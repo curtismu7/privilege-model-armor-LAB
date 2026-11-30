@@ -58,6 +58,15 @@ test('Gemini Live: the inspector never runs, whatever the key says, and the HTTP
   assert.equal(runGeminiLive(down, { ...GOOD, turns: [INJECTION] }).outcome, 'served');
 });
 
+test('Gemini Live: the key\'s own inspector is never called for a session (spy), whatever the turns hold; the comparison asks a detached copy', () => {
+  const l = lab();
+  let calls = 0; const insp = l.keyInspector.inspector; const real = insp.call.bind(insp); insp.call = (a) => { calls += 1; return real(a); };
+  const r = runGeminiLive(l, { ...GOOD, turns: [INJECTION, CLEAN, `card ${card()}`] });
+  assert.equal(calls, 0);
+  assert.equal(r.inspections, 0);
+  assert.deepEqual(r.turns.map((t) => t.httpPathWould.verdict), ['blocked', 'passed', 'blocked']);
+});
+
 test('Gemini Live: a missing or revoked virtual key and a model off the list are refused at the upgrade, audited, and meter nothing', () => {
   for (const [keyState, want] of [['missing', 'virtual_key_missing'], ['revoked', 'virtual_key_revoked']]) {
     const r = runGeminiLive(lab(), { ...GOOD, keyState });
@@ -211,6 +220,22 @@ test('POST /api/gemini-live: a session through the API, refusals as data, bad bo
   }
   const html = await L.send('POST', '/api/gemini-live', { ...GOOD, model: '<b>x</b>\u0000' });
   assert.equal(html.json.refusal.code, 'model_not_allowed'); assert.equal(html.json.model.includes('\u0000'), false);
+});
+
+test('Vertex trace: the call to the model carries the service account\'s token, never a key bearer (the key holds none)', async () => {
+  const r = await L.send('POST', '/api/vertex-call', { role: 'roles/aiplatform.user', prompt: CLEAN });
+  const model = r.json.trace.exchanges.find((e) => /^Gateway to model/.test(e.title));
+  const text = JSON.stringify(model);
+  assert.match(text, /vertex\.lab\.example/); assert.match(text, /MOCK-sa-token/); assert.equal(/MOCK-key-1/.test(text), false);
+  const sc = await L.send('POST', '/api/path-scenario/vertex-attached-service-account', {});
+  assert.equal(/MOCK-key-1/.test(JSON.stringify(sc.json.steps[0].trace.exchanges.find((e) => /^Gateway to model/.test(e.title)))), false);
+  const http = await L.send('POST', '/api/path-scenario/gemini-live-no-content-inspection', {});
+  assert.match(JSON.stringify(http.json.steps[0].trace), /MOCK-key-1/, 'an HTTP run still shows the key bearer');
+});
+
+test('an unknown field name is shown inert and bounded in the refusal', () => {
+  const m = (() => { try { validateLiveRequest({ ...GOOD, ['k\u202e'.padEnd(80, 'x')]: 1 }); } catch (e) { return e.message; } return ''; })();
+  assert.match(m, /U\+202E/); assert.equal(/\u202e/.test(m), false); assert.ok(m.length < 120);
 });
 
 test('POST /api/vertex-call: a call through the API with its trace; a credential field is a 400 and is not echoed', async () => {

@@ -89,7 +89,7 @@ describe("Gemini Live page", () => {
     release();
     await new Promise((r) => setTimeout(r, 300));
     expect(screen.queryByTestId("live-result")).toBeNull();
-    expect(screen.getByTestId("live-empty")).toBeInTheDocument();
+    expect(await screen.findByTestId("live-empty")).toBeInTheDocument(); // the remounted page loads its data again first
   });
 
   it("the Limits page points at the sourcing of the two pages, and the page lists the deck claims as UNVERIFIED", async () => {
@@ -154,6 +154,19 @@ describe("Vertex AI page", () => {
     expect(screen.getByTestId("vertex-run")).toBeDisabled();
     expect(within(screen.getByTestId("vertex-form")).getByRole("alert")).toHaveTextContent("too long");
     void user;
+  });
+
+  it("a late answer for a call the visitor has left is dropped (Reset remounts the page)", async () => {
+    let release;
+    const slow = new Promise((r) => { release = r; });
+    const user = await h.mount({ page: "vertex", overrides: { "/api/vertex-call": (_i, _u, go) => slow.then(() => go()) } });
+    await screen.findByTestId("vertex-empty");
+    await user.click(screen.getByTestId("vertex-run"));
+    await user.click(screen.getByTestId("reset"));
+    release();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(screen.queryByTestId("vertex-result")).toBeNull();
+    expect(await screen.findByTestId("vertex-empty")).toBeInTheDocument();
   });
 
   it("the scenario in the address runs on a deliberate navigation", async () => {

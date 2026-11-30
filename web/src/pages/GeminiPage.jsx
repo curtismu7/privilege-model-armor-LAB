@@ -37,7 +37,7 @@ export function LiveSession({ live, kicker }) {
             ? visible(refused.message)
             : `The gateway accepted the WebSocket upgrade and ran ${live.metering.turns} turn${live.metering.turns === 1 ? "" : "s"}. It authenticated the virtual key, checked the model, metered and audited every turn.`}
         </p>
-        <p data-testid="live-no-inspection"><Chip state="warn" wrap>no content inspection on this path</Chip> {refused ? "The content of a turn is never looked at on this path, and here no turn was sent at all." : "None of the turns was inspected: the key's inspector did not run (0 inspections), so a finding that would have blocked the same text over HTTP did not stop it here."}</p>
+        <p data-testid="live-no-inspection"><Chip state="warn" wrap>no content inspection on this path</Chip> {refused ? "The content of a turn is never looked at on this path, and here no turn was sent at all." : `None of the turns was inspected: the key's inspector did not run (0 inspections).${live.turns.some((t) => t.httpPathWould.verdict === "blocked") ? " At least one turn is text the HTTP path would have blocked, and it was not stopped here." : ""}`}</p>
         <dl className="kv">
           <dt>Virtual key</dt><dd data-testid="live-key">{visible(live.key.id)}, {live.keyState}</dd>
           <dt>Model asked for</dt><dd data-testid="live-model"><code>{visible(live.model)}</code> {live.refusal?.code === "model_not_allowed" ? <Chip state="bad">not on the key's list</Chip> : live.refusal ? <Chip state="info">not reached</Chip> : <Chip state="ok">on the key's list</Chip>}</dd>
