@@ -59,3 +59,12 @@ The key starts with the Model Armor stub. Select the Azure stub and the first is
 ## S11: Two inspectors at once are refused
 
 Ask for two inspectors in one request. It is refused with a named error and the key keeps what it had; run a prompt afterwards to show the first inspector is still in place. The release notes say a key has one inspector; the refusal and its wording are the lab's.
+
+## Gemini Live path
+
+Show this after the inspector story, as the path the inspector does not cover. A Gemini Live session is one WebSocket through the gateway. Run the metered scenario first: the virtual key is checked, the model has to be on the key's list, and every turn is metered and audited, with sizes and counts in the audit and never the text. Then say the sentence the page says: no content inspection on this path. Run the last Gemini scenario to prove it: the same injection that the HTTP path blocks goes straight through a Live turn, and the table shows what the HTTP path would have said. Be plain that all of this is what Ping's 2026-11-23 deck says, unchecked on our tenant, and that the numbers and codes on the page are the lab's own. For {{castBrand}} the question to leave with the customer is which Live traffic they allow at all, because the guards that protect the HTTP path do not sit in front of it.
+
+## Vertex AI attached service account
+
+The key holds no credential. Show the two key shapes side by side: the stored key has a credential entry (here only a fixed mask, and only for contrast), the attached-service-account key has no such field. The gateway's own service account reaches Vertex AI, which is the same idea as the assumed role on the AWS lab. Run the three scenarios: it works when the service account has the role; when it lacks the role Vertex AI refuses the service account, the message says the key is not at fault, and nothing is counted; and the key's own policy still stops an injection before the service account is used at all. Everything here is the deck's claim, unchecked on our tenant, and the role names, codes and numbers are the lab's own.
+

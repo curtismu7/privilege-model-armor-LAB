@@ -58,6 +58,34 @@ export function eventsFor(runs, { baseMs }) {
   return ev;
 }
 
+// The events one Gemini Live session leaves behind (same event shape as eventsFor). Every turn is metered and none is inspected, and the rows say so.
+function liveEvents(live, baseMs, tag = '') {
+  const ev = [];
+  const push = (at, e) => ev.push({ ...e, message: `${tag}${e.message}`, at: iso(baseMs + at) });
+  push(0, { layer: 'agent', step: 'request', actor: 'app', outcome: 'info', message: `The app opened a WebSocket to the gateway with a virtual key (${live.keyState}) and asked for a model. The lab holds no credential for it.`, detail: { key: live.key.id, keyState: live.keyState } });
+  const refused = live.refusal;
+  push(30, { layer: 'privilege', step: 'upgrade', actor: 'gateway', outcome: refused ? 'blocked' : 'allowed', message: refused ? `The gateway refused the upgrade: ${refused.code} (HTTP ${refused.status}); no session was opened.` : 'The gateway accepted the upgrade: the virtual key is valid and the model is on the key\'s list.', detail: { code: refused ? refused.code : null } });
+  for (const t of live.turns) push(t.atMs + t.ms, { layer: 'resource', step: 'turn', actor: 'gemini-live-stub', outcome: 'info', message: `Turn ${t.n} metered: ${t.tokensIn} tokens in, ${t.tokensOut} out. The gateway did not inspect its content.`, detail: { turn: t.n, tokensIn: t.tokensIn, tokensOut: t.tokensOut, contentInspected: false } });
+  push(live.elapsedMs, { layer: 'privilege', step: 'verdict', actor: 'gateway', outcome: refused ? 'blocked' : 'allowed', message: refused ? `The gateway answered ${refused.status} ${refused.code}; ${live.audit.length} audit row${live.audit.length === 1 ? '' : 's'} written.` : `The session closed (1000): ${live.metering.turns} turn${live.metering.turns === 1 ? '' : 's'}, ${live.metering.tokensTotal} tokens metered, ${live.audit.length} audit rows, 0 inspections.`, detail: { turns: live.metering.turns, inspections: 0 } });
+  return ev;
+}
+
+// A scenario of the Gemini Live and Vertex AI paths: its steps are http, live or vertex (the vertex step holds an ordinary guard run). Steps follow each other on the lab clock.
+export function eventsForPath(steps, { baseMs }) {
+  const ev = [];
+  let offset = 0;
+  const many = steps.length > 1;
+  for (const s of steps) {
+    const tag = many && s.label ? `[${s.label}] ` : '';
+    if (s.live) { ev.push(...liveEvents(s.live, baseMs + offset, tag)); offset += s.live.elapsedMs; continue; }
+    const run = s.http || s.vertex?.run;
+    if (!run) continue;
+    ev.push(...eventsFor([{ run, label: s.label }], { baseMs: baseMs + offset }).map((e) => ({ ...e, message: `${tag}${e.message}` })));
+    offset += run.elapsedMs;
+  }
+  return ev;
+}
+
 const WHY = {
   person: 'This lab has no signed-in person: the key belongs to an app.',
   authorize: 'This lab has no separate authorization decision: the inspector and its authority are the only gate, shown under Privilege.',

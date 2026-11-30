@@ -8,6 +8,9 @@ import { validateKeyPatch } from './keyInspector.js';
 import { checkPin, PIN_FILE } from './pin.js';
 import { assertBindAllowed, bindHost, resolvePort } from './safety.js';
 import { SCENARIOS, runScenario } from './scenarios.js';
+import { PATH_SCENARIOS, runPathScenario } from './pathScenarios.js';
+import { VERTEX_SERVICE_ACCOUNT, keyShapes, validateVertexRequest } from './vertexSa.js';
+import { LIVE_NO_INSPECTION } from './geminiLive.js';
 import { createLab } from './state.js';
 import { STORIES, scanStories } from './stories.js';
 import { loadTalkTrack } from './talkTrack.js';
@@ -55,6 +58,25 @@ export function runChecks(env = process.env) {
   for (const sc of SCENARIOS) {
     checks.push(attempt(`scenario:${sc.id}`, () => {
       const r = runScenario(sc.id);
+      const failed = r.checks.filter((c) => !c.pass);
+      return { ok: r.ok, detail: r.ok ? `${r.checks.length} expected results hold` : `failed: ${failed.map((c) => c.path).join(', ')}` };
+    }));
+  }
+  // The two new paths: the key shape (no credential field on the attached-service-account key, at any depth), a credential field refused, the Live path's one sentence, one check per scenario.
+  checks.push(attempt('vertex-key-shape', () => {
+    const { attached, stored } = keyShapes();
+    const deep = (o) => Object.entries(o).flatMap(([k, v]) => [k, ...(v && typeof v === 'object' ? deep(v) : [])]);
+    const names = deep(attached).join(' ');
+    return {
+      ok: !/secret|credential(?!Source)|password|token|apiKey/i.test(names) && attached.serviceAccount === VERTEX_SERVICE_ACCOUNT && /\.example$/.test(attached.serviceAccount) && Object.hasOwn(stored, 'credential') && stored.credential === '********'
+        && refusedWith(() => validateVertexRequest({ role: 'roles/aiplatform.user', prompt: 'hi', credential: 'x' }), 'invalid_request'),
+      detail: 'the attached-service-account key has no credential field, the stored-key variant shows only a fixed mask, and a credential field in a request is refused',
+    };
+  }));
+  checks.push(attempt('gemini-live-says-no-inspection', () => ({ ok: LIVE_NO_INSPECTION === 'no content inspection on this path', detail: `the Live path states "${LIVE_NO_INSPECTION}"` })));
+  for (const sc of PATH_SCENARIOS) {
+    checks.push(attempt(`scenario:${sc.id}`, () => {
+      const r = runPathScenario(sc.id);
       const failed = r.checks.filter((c) => !c.pass);
       return { ok: r.ok, detail: r.ok ? `${r.checks.length} expected results hold` : `failed: ${failed.map((c) => c.path).join(', ')}` };
     }));

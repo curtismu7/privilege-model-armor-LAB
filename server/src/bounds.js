@@ -12,4 +12,7 @@ export const BOUNDS = Object.freeze({
   defaultTimeoutMs: 500,            // UNVERIFIED: the product's timeout, if it has one, is not in the release notes
   maxInspectorsListed: 8,           // an `inspectors` list longer than this is refused unread
   maxLogKept: 100,
+  maxLiveTurns: 10,                 // a Gemini Live session in the lab: at most this many turns, refused unread beyond it
+  maxLiveTurnChars: 2000,           // one turn's text
+  maxModelNameChars: 64,            // a model name asked for; longer is refused unread
 });

@@ -6,7 +6,7 @@ import { jsonResponse } from "./harness.js";
 import { nav, screen, text, useLabHarness, waitFor, within } from "./util.jsx";
 
 const h = useLabHarness();
-const PAGES = ["Inspector", "Diagram", "Stories and talk track", "Limits (UNVERIFIED)"];
+const PAGES = ["Inspector", "Gemini Live", "Vertex AI", "Diagram", "Stories and talk track", "Limits (UNVERIFIED)"];
 
 describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
   it("the default Inspector page names the customer in its intro; another pack shows its own brand", async () => {

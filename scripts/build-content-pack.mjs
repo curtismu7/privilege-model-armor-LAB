@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { VERTICALS, DEFAULT_VERTICAL, fillDeep } from '../server/src/cast.js';
 import { STORIES } from '../server/src/stories.js';
+import { PATH_SCENARIOS } from '../server/src/pathScenarios.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const { version } = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
@@ -28,10 +29,13 @@ export function buildPack() {
       { id: 'fail-open-closed', term: 'Fail open or closed', definition: 'What the key does when its inspector is unreachable or too slow: closed blocks the call, open lets it through and the gateway log says so. Whether the product offers either is UNVERIFIED; the lab shows both as two configurations.', aliases: ['failMode', 'timeout'] },
       { id: 'named-error', term: 'Named error', definition: 'A refusal or error that carries its own code and says it came from the gateway (blocked_by_inspector, inspector_unavailable, inspector_timeout, inspector_malformed_findings, two_inspectors). Unreadable findings are always a named error, never a pass. The codes and statuses are the lab\'s own and UNVERIFIED.', aliases: ['refusal'] },
       { id: 'unverified-model', term: 'UNVERIFIED (lab model)', definition: 'Anything the release notes do not say is the lab\'s own model and is labelled UNVERIFIED: the category names (Model Armor\'s follow Google\'s public overview and need re-checking), fail-open or fail-closed, the timeout, what a client receives, whether the response is inspected, and the finding shape.', aliases: ['lab model'] },
+      { id: 'live-path-no-inspection', term: 'Gemini Live path', definition: 'A Gemini Live session is one WebSocket through the gateway. The deck says the gateway authenticates it with a virtual key, limits the model, and meters and audits every turn, but does not inspect its content: no content inspection on this path. The lab models it; everything it says about the path is Ping\'s claim, UNVERIFIED, and the numbers and codes are the lab\'s own.', aliases: ['Gemini Live', 'WebSocket'] },
+      { id: 'attached-service-account', term: 'Attached service account', definition: 'A Vertex AI key that stores no credential: the gateway\'s own service account reaches Vertex AI, and the key\'s policy and accounting still apply. The AWS counterpart is an assumed role. The lab models it; the deck\'s claim is UNVERIFIED, and the roles, codes and numbers are the lab\'s own.', aliases: ['Vertex AI', 'service account'] },
     ],
     sources: [],
     cards: [
       ...stories.map((s) => ({ id: `try-${s.scenario}`, label: `${s.id}: ${s.title}`, description: s.control, group: 'try-it', action: { type: 'route', href: `/#inspector/${s.scenario}` }, terms: T[s.scenario], story: s.id })),
+      ...PATH_SCENARIOS.map((s) => ({ id: `try-${s.id}`, label: s.title, description: s.story, group: 'try-it', action: { type: 'route', href: `/#${s.path === 'gemini-live' ? 'gemini' : 'vertex'}/${s.id}` }, terms: [s.path === 'gemini-live' ? 'live-path-no-inspection' : 'attached-service-account', 'unverified-model'] })),
       { id: 'concept-limits', label: 'What is sourced and what is the lab\'s model', description: 'The release-notes claims, the lab\'s own model and the list of what is UNVERIFIED.', group: 'concept', action: { type: 'route', href: '/#limits' }, terms: ['unverified-model'] },
       { id: 'ref-doctor', label: 'Doctor and health', description: 'Preflight checks and the demo-health/1 endpoint.', group: 'setup', action: { type: 'route', href: '/api/health' } },
     ],

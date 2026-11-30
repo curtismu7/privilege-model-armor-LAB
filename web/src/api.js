@@ -24,3 +24,8 @@ export const getRunLog = () => call("GET", "/api/log");
 export const postReset = () => call("POST", "/api/reset", {});
 // Rule 19: the server-side Mock/Real toggle: exactly { source }. A 409 (Real not available) comes back as data with the reason.
 export const setMode = (source) => call("POST", "/api/mode", { source });
+// The Gemini Live and Vertex AI pages: what they draw (no run), a scripted scenario, and one run of each on a fresh lab.
+export const getPaths = () => call("GET", "/api/paths");
+export const postPathScenario = (id) => call("POST", `/api/path-scenario/${encodeURIComponent(id)}`, {});
+export const postGeminiLive = (body) => call("POST", "/api/gemini-live", body);
+export const postVertexCall = (body) => call("POST", "/api/vertex-call", body);

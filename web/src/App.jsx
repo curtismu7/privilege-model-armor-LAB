@@ -7,6 +7,8 @@ import ModeModal from "./mode-modal/ModeModal.jsx";
 import PresenterSay from "./components/PresenterSay.jsx";
 import useLab from "./hooks/useLab";
 import InspectorPage from "./pages/InspectorPage.jsx";
+import GeminiPage from "./pages/GeminiPage.jsx";
+import VertexPage from "./pages/VertexPage.jsx";
 import DiagramPage from "./pages/DiagramPage.jsx";
 import StoriesPage from "./pages/StoriesPage.jsx";
 import LimitsPage from "./pages/LimitsPage.jsx";
@@ -15,6 +17,8 @@ import { pageFromHash, shortcutTarget } from "./nav.js";
 
 export const PAGES = [
   { id: "inspector", label: "Inspector", View: InspectorPage },
+  { id: "gemini", label: "Gemini Live", View: GeminiPage },
+  { id: "vertex", label: "Vertex AI", View: VertexPage },
   { id: "diagram", label: "Diagram", View: DiagramPage },
   { id: "stories", label: "Stories and talk track", View: StoriesPage },
   { id: "limits", label: "Limits (UNVERIFIED)", View: LimitsPage },
@@ -22,17 +26,19 @@ export const PAGES = [
 // The Real-or-mock modal (shared/mode-modal) says what the old simulation banner said. Real mode is not built, so the mode is fixed at MOCK.
 // The server's own BANNER (server/src/banner.js, also in /api/info) is left as it is: server tests and the doctor pin it.
 export const MODE_LINES = {
-  mock: "Everything here is simulated: the inspectors are lab stubs, with no Google Cloud Model Armor, Azure AI Content Safety, Amazon Bedrock Guardrails, gateway, LLM provider or network call. Only the 2026-11-21 release notes are sourced; everything else is UNVERIFIED, this lab's own model.",
+  mock: "Everything here is simulated: the inspectors are lab stubs, with no Google Cloud Model Armor, Azure AI Content Safety, Amazon Bedrock Guardrails, Gemini Live, Vertex AI, Google Cloud service account, gateway, LLM provider or network call. Only the 2026-11-21 release notes are sourced, and the Gemini Live and Vertex AI pages repeat what Ping's 2026-11-23 deck says, unchecked; everything else is UNVERIFIED, this lab's own model.",
 };
 // One line per page above the content.
 const PAGE_INTRO = {
   inspector: "The key holds one external inspector and an authority cap. Run a scenario or your own prompt: the verdict says whether the gateway blocked, passed, logged the finding and passed, or named an error, then the findings, the call path and what the run left behind.",
+  gemini: "A Gemini Live session over a WebSocket: the gateway authenticates the virtual key, controls the model, meters and audits each turn, and does not inspect the content. Run a scenario or open your own session.",
+  vertex: "A key with no stored credential: the gateway's attached service account reaches Vertex AI, and policy and accounting still apply. Run a scenario or make your own call.",
   diagram: "The flow from the app through AI Guard to the key's inspector, drawn from diagram-studio data. Drag the boxes, Simulate the arrows, Reset puts everything back.",
   stories: "Eleven stories as data, told for an invented company. Each one opens the scenario it teaches. The talk track is the script behind them.",
   limits: "Exactly what the release notes say, and what is this lab's own model.",
 };
 // Which talk-track items the presenter sees on each page (ids from the server's talkTrack). The Inspector page shows the story of the scenario in view.
-const PRESENTER_TALK = { diagram: ["what-is-simulated-and-what-is-not"], limits: ["what-is-simulated-and-what-is-not"], stories: ["before-you-start"] };
+const PRESENTER_TALK = { gemini: ["gemini-live-path"], vertex: ["vertex-ai-attached-service-account"], diagram: ["what-is-simulated-and-what-is-not"], limits: ["what-is-simulated-and-what-is-not"], stories: ["before-you-start"] };
 const THEME_KEY = "pma.theme";
 const FONT_KEY = "pma.font";
 const THEMES = ["auto", "light", "dark"];

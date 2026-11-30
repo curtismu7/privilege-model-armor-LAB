@@ -5,6 +5,7 @@ import { buildPack } from './build-content-pack.mjs';
 import { validatePack } from './validate-content-pack.mjs';
 import { STORIES } from '../server/src/stories.js';
 import { SCENARIOS } from '../server/src/scenarios.js';
+import { PATH_SCENARIOS } from '../server/src/pathScenarios.js';
 
 const root = new URL('..', import.meta.url);
 const committed = JSON.parse(fs.readFileSync(new URL('content-pack.json', root), 'utf8'));
@@ -45,4 +46,16 @@ test('the pack claims only what the release notes say, names no real company or 
   assert.match(t, /UNVERIFIED/);
   assert.ok(!/https?:\/\/(?!localhost)/.test(t), 'no outside link');
   assert.doesNotMatch(t, /detection quality|detects? (more|better)/i, 'no claim about any vendor\'s detection');
+});
+
+test('every Gemini Live and Vertex AI scenario has a try-it card that opens its page, with the two new glossary terms', () => {
+  const pack = buildPack();
+  for (const sc of PATH_SCENARIOS) {
+    const card = pack.cards.find((c) => c.id === `try-${sc.id}`);
+    assert.ok(card, sc.id);
+    assert.equal(card.action.href, `/#${sc.path === 'gemini-live' ? 'gemini' : 'vertex'}/${sc.id}`);
+    assert.ok(card.terms.includes(sc.path === 'gemini-live' ? 'live-path-no-inspection' : 'attached-service-account'));
+  }
+  assert.match(pack.glossary.find((g) => g.id === 'live-path-no-inspection').definition, /no content inspection on this path/);
+  assert.match(pack.glossary.find((g) => g.id === 'attached-service-account').definition, /UNVERIFIED/);
 });

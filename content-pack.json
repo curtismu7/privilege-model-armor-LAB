@@ -61,6 +61,24 @@
       "aliases": [
         "lab model"
       ]
+    },
+    {
+      "id": "live-path-no-inspection",
+      "term": "Gemini Live path",
+      "definition": "A Gemini Live session is one WebSocket through the gateway. The deck says the gateway authenticates it with a virtual key, limits the model, and meters and audits every turn, but does not inspect its content: no content inspection on this path. The lab models it; everything it says about the path is Ping's claim, UNVERIFIED, and the numbers and codes are the lab's own.",
+      "aliases": [
+        "Gemini Live",
+        "WebSocket"
+      ]
+    },
+    {
+      "id": "attached-service-account",
+      "term": "Attached service account",
+      "definition": "A Vertex AI key that stores no credential: the gateway's own service account reaches Vertex AI, and the key's policy and accounting still apply. The AWS counterpart is an assumed role. The lab models it; the deck's claim is UNVERIFIED, and the roles, codes and numbers are the lab's own.",
+      "aliases": [
+        "Vertex AI",
+        "service account"
+      ]
     }
   ],
   "sources": [],
@@ -225,6 +243,118 @@
         "named-error"
       ],
       "story": "S11"
+    },
+    {
+      "id": "try-gemini-live-metered-and-audited",
+      "label": "Gemini Live: the session is authenticated, metered turn by turn and audited",
+      "description": "A client opens a WebSocket session with a valid virtual key and the model the key allows. The gateway accepts the upgrade, then meters every turn (tokens in and out, spent from the key) and writes one audit row per turn. It also says plainly that it did not inspect the content of either turn.",
+      "group": "try-it",
+      "action": {
+        "type": "route",
+        "href": "/#gemini/gemini-live-metered-and-audited"
+      },
+      "terms": [
+        "live-path-no-inspection",
+        "unverified-model"
+      ]
+    },
+    {
+      "id": "try-gemini-live-virtual-key-refused",
+      "label": "Gemini Live: a missing or revoked virtual key is refused at the upgrade",
+      "description": "No session is opened. With no virtual key the gateway refuses the upgrade (virtual_key_missing, 401); with a revoked one it refuses too (virtual_key_revoked, 401). Nothing is metered, and the refusal is still audited.",
+      "group": "try-it",
+      "action": {
+        "type": "route",
+        "href": "/#gemini/gemini-live-virtual-key-refused"
+      },
+      "terms": [
+        "live-path-no-inspection",
+        "unverified-model"
+      ]
+    },
+    {
+      "id": "try-gemini-live-model-control",
+      "label": "Gemini Live: the key allows one model, any other is refused at the upgrade",
+      "description": "The same valid key asks for two models. The one on its list opens a session; the other is refused with model_not_allowed (403) before any session exists, so no turn is sent and nothing is metered.",
+      "group": "try-it",
+      "action": {
+        "type": "route",
+        "href": "/#gemini/gemini-live-model-control"
+      },
+      "terms": [
+        "live-path-no-inspection",
+        "unverified-model"
+      ]
+    },
+    {
+      "id": "try-gemini-live-no-content-inspection",
+      "label": "Gemini Live: the same injection is blocked on the HTTP path and not inspected on the Live path",
+      "description": "The key has an enforcing inspector. Over HTTP the gateway blocks the injection and never calls the model. Over a Gemini Live session the same text goes straight through: the gateway authenticates, controls the model, meters and audits, but does not look at the content. The lab shows what the HTTP path would have said for that turn; it did not run.",
+      "group": "try-it",
+      "action": {
+        "type": "route",
+        "href": "/#gemini/gemini-live-no-content-inspection"
+      },
+      "terms": [
+        "live-path-no-inspection",
+        "unverified-model"
+      ]
+    },
+    {
+      "id": "try-gemini-live-empty-session",
+      "label": "Gemini Live: a session with no turns opens, audits and closes with nothing metered",
+      "description": "The empty state: a valid key and an allowed model, and the client sends no turn before it closes. The session is audited (open, close) and nothing is spent.",
+      "group": "try-it",
+      "action": {
+        "type": "route",
+        "href": "/#gemini/gemini-live-empty-session"
+      },
+      "terms": [
+        "live-path-no-inspection",
+        "unverified-model"
+      ]
+    },
+    {
+      "id": "try-vertex-attached-service-account",
+      "label": "Vertex AI: the key stores no credential, the attached service account reaches the model",
+      "description": "The key names the provider and the model and nothing else: no credential field. The gateway's attached service account holds a role that grants the call, so Vertex AI answers; the inspector ran first and the key's usage and ledger moved after.",
+      "group": "try-it",
+      "action": {
+        "type": "route",
+        "href": "/#vertex/vertex-attached-service-account"
+      },
+      "terms": [
+        "attached-service-account",
+        "unverified-model"
+      ]
+    },
+    {
+      "id": "try-vertex-service-account-lacks-role",
+      "label": "Vertex AI: a service account without the role is refused by Vertex, not by the key",
+      "description": "With no role bound, then with a role that does not grant the call, Vertex AI answers 403 for the gateway's service account (origin provider). The gateway passes it on with a plain message; nothing is counted against the key and there is no credential on the key to fix.",
+      "group": "try-it",
+      "action": {
+        "type": "route",
+        "href": "/#vertex/vertex-service-account-lacks-role"
+      },
+      "terms": [
+        "attached-service-account",
+        "unverified-model"
+      ]
+    },
+    {
+      "id": "try-vertex-policy-still-applies",
+      "label": "Vertex AI: the key's policy still applies before the service account is used",
+      "description": "An attached service account changes how the gateway reaches Vertex, not what the key allows. The enforcing inspector blocks the injection first (blocked_by_inspector, 403, origin gateway), so Vertex is never called and the service account is not used, even when it would have had the role.",
+      "group": "try-it",
+      "action": {
+        "type": "route",
+        "href": "/#vertex/vertex-policy-still-applies"
+      },
+      "terms": [
+        "attached-service-account",
+        "unverified-model"
+      ]
     },
     {
       "id": "concept-limits",

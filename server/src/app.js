@@ -17,13 +17,17 @@ import { AUTHORITIES, FAIL_MODES, validateKeyPatch } from './keyInspector.js';
 import { REPLY_NAMES } from './model.js';
 import { jsonWritesOnly, makeHostCheck, sameOriginWrites } from './safety.js';
 import { SCENARIOS, describeScenarios, findScenario, runScenario } from './scenarios.js';
+import { LIVE_ALLOWED_MODELS, LIVE_KEY_STATES, LIVE_NO_INSPECTION, LIVE_OTHER_MODEL, runGeminiLive, validateLiveRequest } from './geminiLive.js';
+import { describePathScenarios, findPathScenario, runPathScenario } from './pathScenarios.js';
+import { DECK_CLAIMS, PATHS_MODEL, PATHS_NOT_CLAIMED, PATHS_UNVERIFIED } from './pathsData.js';
+import { VERTEX_PERMISSION, VERTEX_ROLES, VERTEX_SERVICE_ACCOUNT, keyShapes, runVertex, validateVertexRequest } from './vertexSa.js';
 import { createLab } from './state.js';
 import { LAB_ID, LAB_NAME, LAB_MODEL, NOT_CLAIMED, SOURCED, UNVERIFIED } from './data.js';
 import { castForVertical, loadCustomerConfig, publicConfig } from './customer.js';
 import { buildStories } from './stories.js';
 import { buildTalkTrack } from './talkTrack.js';
 import { DIAGRAM_NAMES, buildDiagram, hasDiagram } from './diagramData.js';
-import { MAX_RUNS, STREAMS, buildRunRecord, decisionLine, eventsFor } from './runObs.js';
+import { MAX_RUNS, STREAMS, buildRunRecord, decisionLine, eventsFor, eventsForPath } from './runObs.js';
 import { exchangesFor } from './runTrace.js';
 import { RunObsError } from './runObservability.js';
 import { WorkspaceError, createWorkspaces, workspaceFrom } from './workspaces.js';
@@ -66,17 +70,18 @@ export function createApp({
 
   // Every run, live or scenario, leaves the same things behind: one stdout line per decision, the last-run record for the panel and a list entry.
   // runs: [{ run, label }] in order (a scenario has one per prompt step).
-  function recordRun(ws, { kind, scenarioId = null, runs }) {
+  // `events` (the Gemini Live and Vertex cards) replaces the events computed from `runs`; `summary` is then { outcome, inspector, findings, elapsedMs }.
+  function recordRun(ws, { kind, scenarioId = null, runs = [], events = null, summary = null }) {
     ws.seq += 1;
     const runId = `run-${ws.seq}`;
     const baseMs = now();
-    const events = eventsFor(runs, { baseMs });
-    for (const e of events) log(decisionLine(e, runId));
-    const elapsed = runs.reduce((n, r) => n + r.run.elapsedMs, 0);
+    const evs = events ? events(baseMs) : eventsFor(runs, { baseMs });
+    for (const e of evs) log(decisionLine(e, runId));
+    const elapsed = summary ? summary.elapsedMs : runs.reduce((n, r) => n + r.run.elapsedMs, 0);
     const iso = (ms) => new Date(ms).toISOString();
-    ws.last = { id: runId, startedAt: iso(baseMs), endedAt: iso(baseMs + elapsed), events, kind, scenarioId };
-    const final = runs.at(-1).run;
-    ws.log = [{ runId, at: ws.last.startedAt, kind, scenarioId, outcome: final.outcome, inspector: final.key.inspector, findings: runs.reduce((n, r) => n + r.run.findingCount, 0) }, ...ws.log].slice(0, MAX_RUNS);
+    ws.last = { id: runId, startedAt: iso(baseMs), endedAt: iso(baseMs + elapsed), events: evs, kind, scenarioId };
+    const final = summary ?? { outcome: runs.at(-1).run.outcome, inspector: runs.at(-1).run.key.inspector, findings: runs.reduce((n, r) => n + r.run.findingCount, 0) };
+    ws.log = [{ runId, at: ws.last.startedAt, kind, scenarioId, outcome: final.outcome, inspector: final.inspector, findings: final.findings }, ...ws.log].slice(0, MAX_RUNS);
     return runId;
   }
 
@@ -112,6 +117,45 @@ export function createApp({
     const runs = out.steps.filter((s) => s.run).map((s) => ({ run: s.run, label: s.label }));
     const runId = recordRun(ws, { kind: 'scenario', scenarioId: out.id, runs });
     res.json({ ...out, runId, steps: out.steps.map((s) => (s.run ? { ...s, trace: { exchanges: exchangesFor(s.run) } } : s)) });
+  });
+
+  // The Gemini Live and Vertex AI cards: the data they draw (no run), the scripted scenarios, and one run of each on a fresh lab (never the workspace's key).
+  app.get('/api/paths', (_req, res) => res.json({
+    banner: BANNER, deckClaims: DECK_CLAIMS, labModel: PATHS_MODEL, unverified: PATHS_UNVERIFIED, notClaimed: PATHS_NOT_CLAIMED,
+    geminiLive: { keyStates: LIVE_KEY_STATES, allowedModels: LIVE_ALLOWED_MODELS, otherModel: LIVE_OTHER_MODEL, noInspection: LIVE_NO_INSPECTION, maxTurns: BOUNDS.maxLiveTurns, maxTurnChars: BOUNDS.maxLiveTurnChars, maxModelChars: BOUNDS.maxModelNameChars },
+    vertex: { roles: VERTEX_ROLES, serviceAccount: VERTEX_SERVICE_ACCOUNT, permission: VERTEX_PERMISSION, shapes: keyShapes(), maxPromptChars: BOUNDS.maxPromptChars },
+    scenarios: describePathScenarios(),
+  }));
+
+  const withTrace = (s) => {
+    const run = s.http ?? s.vertex?.run;
+    return run ? { ...s, trace: { exchanges: exchangesFor(run) } } : s;
+  };
+  const pathSummary = (steps) => {
+    const last = steps.at(-1);
+    const run = last.http ?? last.vertex?.run ?? null;
+    return { outcome: last.live ? last.live.outcome : run.outcome, inspector: run ? run.key.inspector : null, findings: steps.reduce((n, s) => n + (s.live ? 0 : (s.http ?? s.vertex.run).findingCount), 0), elapsedMs: steps.reduce((n, s) => n + (s.live ? s.live.elapsedMs : (s.http ?? s.vertex.run).elapsedMs), 0) };
+  };
+  app.post('/api/path-scenario/:id', (req, res) => {
+    if (!findPathScenario(req.params.id)) return res.status(404).json({ error: 'unknown_scenario', message: 'no such scenario' }); // before the workspace: a 404 creates nothing
+    const ws = wsOf(req, res);
+    const out = runPathScenario(req.params.id);
+    const runId = recordRun(ws, { kind: 'path-scenario', scenarioId: out.id, events: (baseMs) => eventsForPath(out.steps, { baseMs }), summary: pathSummary(out.steps) });
+    res.json({ ...out, runId, steps: out.steps.map(withTrace) });
+  });
+  app.post('/api/gemini-live', (req, res) => {
+    validateLiveRequest(req.body); // refuses before the workspace is found or made
+    const ws = wsOf(req, res);
+    const live = runGeminiLive(createLab(), req.body);
+    const runId = recordRun(ws, { kind: 'gemini-live', events: (baseMs) => eventsForPath([{ live }], { baseMs }), summary: pathSummary([{ live }]) });
+    res.json({ ...live, runId });
+  });
+  app.post('/api/vertex-call', (req, res) => {
+    validateVertexRequest(req.body);
+    const ws = wsOf(req, res);
+    const vertex = runVertex(createLab(), req.body);
+    const runId = recordRun(ws, { kind: 'vertex-call', events: (baseMs) => eventsForPath([{ vertex }], { baseMs }), summary: pathSummary([{ vertex }]) });
+    res.json({ ...vertex, runId, trace: { exchanges: exchangesFor(vertex.run) } });
   });
 
   app.get('/api/key', (req, res) => res.json(wsOf(req, res).lab.keyInspector.view()));
