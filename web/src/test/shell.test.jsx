@@ -9,6 +9,14 @@ const h = useLabHarness();
 const PAGES = ["Inspector", "Diagram", "Stories and talk track", "Limits (UNVERIFIED)"];
 
 describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
+  it("the default Inspector page names the customer in its intro; another pack shows its own brand", async () => {
+    const user = await h.mount();
+    expect(text("head-intro")).toMatch(/^AirGuard Airlines runs the passenger chat assistant through one LLM key\. The key holds one external inspector/);
+    await user.selectOptions(screen.getByTestId("vertical-select"), "finance");
+    await waitFor(() => expect(text("head-intro")).toMatch(/^Fabrikam Bank runs the advisor briefing assistant through one LLM key\./));
+    expect(text("head-intro")).not.toContain("AirGuard");
+  });
+
   it("opens on the MOCK modal with the lab's line: what is simulated, the three vendors named as NOT called, what is sourced and that the rest is UNVERIFIED", async () => {
     await h.mount({ keepModal: true });
     const modal = screen.getByTestId("mode-modal");

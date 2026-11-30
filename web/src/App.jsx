@@ -26,7 +26,7 @@ export const MODE_LINES = {
 };
 // One line per page above the content.
 const PAGE_INTRO = {
-  inspector: "An LLM key holds one external inspector and an authority cap. Run a scenario or your own prompt: the verdict says whether the gateway blocked, passed, logged the finding and passed, or named an error, then the findings, the call path and what the run left behind.",
+  inspector: "The key holds one external inspector and an authority cap. Run a scenario or your own prompt: the verdict says whether the gateway blocked, passed, logged the finding and passed, or named an error, then the findings, the call path and what the run left behind.",
   diagram: "The flow from the app through AI Guard to the key's inspector, drawn from diagram-studio data. Drag the boxes, Simulate the arrows, Reset puts everything back.",
   stories: "Eleven stories as data, told for an invented company. Each one opens the scenario it teaches. The talk track is the script behind them.",
   limits: "Exactly what the release notes say, and what is this lab's own model.",
@@ -114,7 +114,7 @@ export default function App() {
           </div>
         )}
         <p className={resetMsg ? "reset-note" : "sr-only"} role="status" aria-live="polite" data-testid="reset-note">{resetMsg}</p>
-        {!presenter && <div className="page-head"><p className="head__intro" data-testid="head-intro">{PAGE_INTRO[page]}</p></div>}
+        {!presenter && <div className="page-head"><p className="head__intro" data-testid="head-intro">{page === "inspector" && story?.cast?.castBrand ? `${visible(story.cast.castBrand)} runs ${visible(story.cast.castApp)} through one LLM key. ${PAGE_INTRO.inspector}` : PAGE_INTRO[page]}</p></div>}
         {presenter && <PresenterSay say={say} heading={null} />}
         <div id={`panel-${page}`}>
           {lab.error && !story ? null : !story || !info ? <p className="muted" role="status">Loading...</p> : <View key={`${page}-${lab.epoch}`} lab={lab} />}
