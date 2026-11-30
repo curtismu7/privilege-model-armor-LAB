@@ -3,6 +3,7 @@ import TopMenu, { applyFontSize } from "./top-menu/TopMenu.jsx";
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
 import AboutDialog from "./about/AboutDialog.jsx";
 import ModeToggle from "./components/ModeToggle.jsx";
+import ModeModal from "./mode-modal/ModeModal.jsx";
 import PresenterSay from "./components/PresenterSay.jsx";
 import useLab from "./hooks/useLab";
 import InspectorPage from "./pages/InspectorPage.jsx";
@@ -18,8 +19,11 @@ export const PAGES = [
   { id: "stories", label: "Stories and talk track", View: StoriesPage },
   { id: "limits", label: "Limits (UNVERIFIED)", View: LimitsPage },
 ];
-// Shown until the server's own banner has loaded: never blank, and never claiming more than it knows.
-export const BANNER_UNKNOWN = "SIMULATED. Stub inspectors, a mock gateway, a mock model and a lab clock; nothing leaves this machine. Everything beyond the 2026-11-21 release-notes claims is this lab's own model and UNVERIFIED.";
+// The Real-or-mock modal (shared/mode-modal) says what the old simulation banner said. Real mode is not built, so the mode is fixed at MOCK.
+// The server's own BANNER (server/src/banner.js, also in /api/info) is left as it is: server tests and the doctor pin it.
+export const MODE_LINES = {
+  mock: "Everything here is simulated: the inspectors are lab stubs, with no Google Cloud Model Armor, Azure AI Content Safety, Amazon Bedrock Guardrails, gateway, LLM provider or network call. Only the 2026-11-21 release notes are sourced; everything else is UNVERIFIED, this lab's own model.",
+};
 // One line per page above the content.
 const PAGE_INTRO = {
   inspector: "The key holds one external inspector and an authority cap. Run a scenario or your own prompt: the verdict says whether the gateway blocked, passed, logged the finding and passed, or named an error, then the findings, the call path and what the run left behind.",
@@ -67,7 +71,6 @@ export default function App() {
   };
 
   const { source, story, info } = lab;
-  const banner = info?.banner || BANNER_UNKNOWN;
   const View = PAGES.find((p) => p.id === page).View;
   const sc = lab.last?.scenario ? story?.stories.find((s) => s.scenario === lab.last.scenario.id) : null;
   const say = !story ? [] : page === "inspector" ? story.talkTrack.filter((x) => x.id === (sc ? sc.id : "before-you-start")) : story.talkTrack.filter((x) => (PRESENTER_TALK[page] || []).includes(x.id));
@@ -97,7 +100,6 @@ export default function App() {
         />
       </header>
       <main className="page">
-        <p className="banner" role="note" data-state={source === "real" ? "live" : "mock"} data-testid="banner">{banner}</p>
         {lab.forgotten && (
           <div className="reset-note" role="status" data-testid="workspace-forgotten">
             <p>The server forgot this workspace (it keeps a limited number, and a Reset from a terminal drops one too): the lab was reset to its defaults, and the key and the last result you had are gone.</p>
@@ -118,6 +120,7 @@ export default function App() {
           {lab.error && !story ? null : !story || !info ? <p className="muted" role="status">Loading...</p> : <View key={`${page}-${lab.epoch}`} lab={lab} />}
         </div>
       </main>
+      <ModeModal mode="mock" lines={MODE_LINES} storageKey="pma-mode" />
       <AboutDialog isOpen={aboutOpen} onClose={() => setAboutOpen(false)} info={info} version={info?.version ? `v${info.version}` : ""} />
       <TalkTrackDialog isOpen={talkOpen} onClose={() => setTalkOpen(false)} talk={story?.talkTrack ?? []} />
     </div>

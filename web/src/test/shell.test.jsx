@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { fireEvent } from "@testing-library/react";
-import { BANNER } from "../../../server/src/banner.js";
+import { cleanup, fireEvent, render } from "@testing-library/react";
+import App, { MODE_LINES } from "../App.jsx";
 import { validateConfig } from "../../../server/src/customer.js";
 import { jsonResponse } from "./harness.js";
 import { nav, screen, text, useLabHarness, waitFor, within } from "./util.jsx";
@@ -8,7 +8,7 @@ import { nav, screen, text, useLabHarness, waitFor, within } from "./util.jsx";
 const h = useLabHarness();
 const PAGES = ["Inspector", "Diagram", "Stories and talk track", "Limits (UNVERIFIED)"];
 
-describe("shell: banner, mode toggle, presenter, talk track, reset", () => {
+describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
   it("the default Inspector page names the customer in its intro; another pack shows its own brand", async () => {
     const user = await h.mount();
     expect(text("head-intro")).toMatch(/^AirGuard Airlines runs the passenger chat assistant through one LLM key\. The key holds one external inspector/);
@@ -17,14 +17,37 @@ describe("shell: banner, mode toggle, presenter, talk track, reset", () => {
     expect(text("head-intro")).not.toContain("AirGuard");
   });
 
-  it("shows the simulation banner FIRST in the page on every page, with the server's own words", async () => {
-    const user = await h.mount();
+  it("opens on the MOCK modal with the lab's line: what is simulated, the three vendors named as NOT called, what is sourced and that the rest is UNVERIFIED", async () => {
+    await h.mount({ keepModal: true });
+    const modal = screen.getByTestId("mode-modal");
+    expect(modal).toHaveAttribute("data-mode", "mock");
+    expect(modal).toHaveTextContent("MOCK");
+    expect(modal.textContent).toContain(MODE_LINES.mock);
+    expect(modal.textContent).toMatch(/simulated/);
+    expect(modal.textContent).toMatch(/no Google Cloud Model Armor, Azure AI Content Safety, Amazon Bedrock Guardrails/);
+    expect(modal.textContent).toMatch(/2026-11-21 release notes are sourced/);
+    expect(modal.textContent).toMatch(/UNVERIFIED/);
+  });
+
+  it("Got it closes the modal for the session, a remount does not reopen it, and the simulation banner is gone from every page", async () => {
+    const user = await h.mount({ keepModal: true });
+    fireEvent.click(screen.getByTestId("mode-modal-ok"));
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
     for (const p of PAGES) {
       await nav(user, p);
-      expect(document.querySelector("main").firstElementChild, p).toBe(screen.getByTestId("banner"));
-      expect(text("banner"), p).toBe(BANNER);
-      expect(text("banner")).toMatch(/UNVERIFIED/);
+      expect(screen.queryByTestId("banner"), p).toBeNull();
+      expect(screen.queryByTestId("mode-modal"), p).toBeNull();
+      expect(document.querySelector("main > .banner"), p).toBeNull();
     }
+    cleanup();
+    render(<App />);
+    await waitFor(() => { if (!document.querySelector("[data-testid='mode']")) throw new Error("not loaded"); });
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
+  });
+
+  it("the modal stays MOCK even when a stale page is told the lab is in Real (Real is not built; no REAL label over a lab that has none)", async () => {
+    await h.mount({ keepModal: true, overrides: { "/api/info": async (_init, _u, go) => { const r = await go(); return jsonResponse(200, { ...(await r.json()), source: "real", realAvailable: true }); } } });
+    expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
   });
 
   it("shows the mode in the header and a Mock / Real toggle: Mock pressed, Real DISABLED with the plain reason from the server", async () => {
@@ -64,16 +87,16 @@ describe("shell: banner, mode toggle, presenter, talk track, reset", () => {
   });
 
   it("names a server that is down instead of a blank page, and offers a retry", async () => {
-    await h.mount({ overrides: { "/api/info": () => jsonResponse(502, { error: "bad_gateway", message: "The lab server did not answer." }) } }).catch(() => {});
+    await h.mount({ keepModal: true, overrides: { "/api/info": () => jsonResponse(502, { error: "bad_gateway", message: "The lab server did not answer." }) } }).catch(() => {});
     expect(await screen.findByTestId("load-error")).toHaveTextContent(/Could not load the lab/);
     expect(screen.getByTestId("retry")).toBeInTheDocument();
-    expect(screen.getByTestId("banner").textContent.length).toBeGreaterThan(40);
+    expect(screen.getByTestId("mode-modal").textContent.length).toBeGreaterThan(40); // never blank: a failed load still says the lab is simulated
   });
 
-  it("presenter mode keeps the banner first and shows the talk-track line for the page; P toggles and Escape leaves", async () => {
+  it("presenter mode shows the talk-track line for the page, with the header mode badge; P toggles and Escape leaves", async () => {
     const user = await h.mount();
     await user.click(screen.getByTestId("presenter"));
-    expect(document.querySelector("main").firstElementChild).toBe(screen.getByTestId("banner"));
+    expect(text("mode")).toBe("Mock");
     expect(screen.getByTestId("presenter-say")).toHaveTextContent(/2026-11-21 release notes/);
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.getByTestId("presenter")).toHaveAttribute("aria-pressed", "false"));
@@ -81,7 +104,7 @@ describe("shell: banner, mode toggle, presenter, talk track, reset", () => {
     expect(screen.getByTestId("presenter")).toHaveAttribute("aria-pressed", "true");
     await nav(user, "Diagram");
     expect(screen.getByTestId("presenter-say")).toHaveTextContent(/Everything is simulated/);
-    expect(screen.getByTestId("banner")).toBeInTheDocument();
+    expect(text("mode")).toBe("Mock");
   });
 
   it("the talk track dialog opens with every section, filled for the vertical", async () => {
