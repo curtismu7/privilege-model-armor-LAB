@@ -1,7 +1,7 @@
 // Navigation helpers kept apart from the components so they can be tested on their own.
-export const PAGE_IDS = ["inspector", "diagram", "stories", "limits"];
+export const PAGE_IDS = ["inspector", "gemini", "vertex", "diagram", "stories", "limits"];
 
-// "#inspector/<scenario>" opens the Inspector page and runs that scenario: the page is the part before the slash.
+// "#inspector/<scenario>" opens the Inspector page and runs that scenario (the same for "#gemini/<scenario>" and "#vertex/<scenario>"): the page is the part before the slash.
 export const pageFromHash = () => { const h = window.location.hash.replace("#", "").split("/")[0]; return PAGE_IDS.includes(h) ? h : "inspector"; };
 
 // What a key press means for presenter mode: "toggle" (P), "leave" (Escape) or null. P typed into a field, pressed on a button, link or other control,

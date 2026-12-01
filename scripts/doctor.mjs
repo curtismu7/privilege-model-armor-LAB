@@ -21,6 +21,7 @@ report(self.ok ? 'pass' : 'fail', 'netguard-self-test', self.ok ? `${self.blocke
 try {
   const { createApp, startHttpServer } = await load('server/src/app.js');
   const { SCENARIOS } = await load('server/src/scenarios.js');
+  const { PATH_SCENARIOS } = await load('server/src/pathScenarios.js');
   const { validateConfig } = await load('server/src/customer.js'); // the doctor never reads the author's own customer.config.json
   const app = createApp({ customer: validateConfig({}), log: () => {} });
   const { server, url } = await startHttpServer({ port: 0, host: '127.0.0.1', app });
@@ -38,6 +39,12 @@ try {
       const r = await post(`/api/scenario/${sc.id}`);
       report(r.status === 200 && r.json.ok ? 'pass' : 'fail', `http-scenario:${sc.id}`, `${r.json.checks?.length ?? 0} expected results through the API`);
     }
+    for (const sc of PATH_SCENARIOS) {
+      const r = await post(`/api/path-scenario/${sc.id}`);
+      report(r.status === 200 && r.json.ok ? 'pass' : 'fail', `http-path-scenario:${sc.id}`, `${r.json.checks?.length ?? 0} expected results through the API`);
+    }
+    const badLive = await post('/api/gemini-live', { keyState: 'valid', model: 'x'.repeat(65), turns: [] });
+    report(badLive.status === 400 && badLive.json.error === 'invalid_request' ? 'pass' : 'fail', 'http-gemini-live-bounds', 'a model name over its bound is refused before any session');
     const put = async (body) => { const r = await fetch(`${base}/api/key`, { method: 'PUT', headers: h, body: JSON.stringify(body) }); return { status: r.status, json: await r.json() }; };
     const two = await put({ inspectors: ['model-armor', 'azure-content-safety'] });
     report(two.status === 400 && two.json.error === 'two_inspectors' ? 'pass' : 'fail', 'http-two-inspectors', 'two inspectors at once are refused with a named error');

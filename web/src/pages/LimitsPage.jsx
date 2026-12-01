@@ -23,6 +23,9 @@ export default function LimitsPage({ lab }) {
       <Card tone="neutral" kicker="No claim" title="What the lab does not claim" testId="limits-open">
         <List items={info.notClaimed} testId="limits-open-list" />
       </Card>
+      <Card tone="warn" kicker="UNVERIFIED" title="Gemini Live and Vertex AI: Ping's 2026-11-23 deck, not the release notes" testId="limits-paths">
+        <p>The Gemini Live and Vertex AI pages repeat claims from Ping's 2026-11-23 deck, which this lab has not checked on a tenant. Their own sourcing (what the deck says, this lab's model, what is not known and what is not claimed) is at the foot of each page: <a href="#gemini">Gemini Live</a>, <a href="#vertex">Vertex AI</a>.</p>
+      </Card>
       <Card tone="neutral" kicker="Real mode" title="Mock is the only mode today" testId="limits-real">
         <p data-testid="limits-real-reason">{visible(info.realReason)}</p>
         <p className="muted">The Real button in the header is disabled for that reason; the server answers 409 with the same words if it is asked anyway.</p>

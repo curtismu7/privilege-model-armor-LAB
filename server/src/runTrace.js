@@ -8,6 +8,8 @@ import { mockTrace } from './gatewayTrace.js';
 const GATEWAY_URL = 'https://gateway.lab.example/v1/chat';
 const INSPECTOR_URL = 'https://inspector.lab.example/v1/inspect';
 const MODEL_URL = 'https://model.lab.example/v1/chat';
+const VERTEX_URL = 'https://vertex.lab.example/v1/models/stub-model:generate';
+const MOCK_SA_TOKEN = 'Bearer MOCK-sa-token (short-lived, asked for by the gateway for its attached service account; a lab mock value, not stored on the key)';
 const MOCK_KEY = 'Bearer MOCK-key-1 (a lab mock value, not a credential)';
 const MOCK_INSPECTOR = 'Bearer MOCK-inspector (a lab mock value, not a credential)';
 const WITHHELD = '[the model\'s answer: withheld by the gateway, so not shown]';
@@ -26,7 +28,8 @@ function inspectorReply(run, hop) {
   return { status: 200, body: { findings: run.findings.filter((f) => f.direction === direction).map(({ category, severity, messages }) => ({ category, severity, messages })) } };
 }
 
-export function exchangesFor(run) {
+// opts.vertex: the Vertex AI path. The gateway to the model is then called with the attached service account's short-lived token (a lab mock), never with a key bearer: the key holds none.
+export function exchangesFor(run, opts = {}) {
   const decisions = run.hops.map(decisionOf);
   const ok = run.outcome === 'passed';
   const verdict = ok ? { id: 'verdict', label: 'Result', outcome: 'pass', evidence: `The call went through: HTTP ${run.client.status}.` }
@@ -44,7 +47,7 @@ export function exchangesFor(run) {
       return {
         step: i + 2, title: `Gateway to model: ${status === 200 ? 'answered' : `HTTP ${status}`}`, status,
         trace: mockTrace({
-          url: MODEL_URL, authorization: MOCK_KEY, requestHeaders: { accept: null }, rpc: { model: 'stub-model', messages: [{ role: 'user', content: run.prompt }] }, status,
+          url: opts.vertex ? VERTEX_URL : MODEL_URL, authorization: opts.vertex ? MOCK_SA_TOKEN : MOCK_KEY, requestHeaders: { accept: null }, rpc: { model: 'stub-model', messages: [{ role: 'user', content: run.prompt }] }, status,
           body: status === 200 ? { text: run.response ?? WITHHELD, usage: { note: 'lab mock', tokens: run.leftBehind.tokensSpent } } : { error: h.detail },
           decisions: [{ id: 'reply', label: status === 200 ? 'The model answered' : 'The model could not answer', outcome: status === 200 ? 'pass' : 'fail', evidence: `HTTP ${status} after ${h.ms} ms (lab mock model).` }],
         }),
