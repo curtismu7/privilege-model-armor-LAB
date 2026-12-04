@@ -19,6 +19,7 @@ const GROUPS = [
   { pin: 'web/src/gateway-trace/gateway-trace.sha256', dir: 'web/src/gateway-trace', files: ['GatewayTrace.jsx', 'gateway-trace.css', 'gateway-trace.test.jsx'], server: { 'gatewayTrace.js': 'server/src/gatewayTrace.js' } },
   { pin: 'web/src/mode-modal/mode-modal.sha256', dir: 'web/src/mode-modal', files: ['ModeModal.jsx', 'mode-modal.css'] },
   { pin: 'web/src/components/JsonPane.sha256', dir: 'web/src/components', files: ['JsonPane.jsx'] },
+  { pin: 'web/src/components/ShelfLink.sha256', dir: 'web/src/components', files: ['ShelfLink.jsx'], server: { 'shelfLink.js': 'server/src/shelfLink.js' } }, // shared/shelf-link and shared/shelf-link-server
 ];
 
 const pinned = (pinFile) => Object.fromEntries(fs.readFileSync(path.join(root, pinFile), 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).map((l) => { const [h, f] = l.split(/\s+/); return [path.basename(f), h]; }));
