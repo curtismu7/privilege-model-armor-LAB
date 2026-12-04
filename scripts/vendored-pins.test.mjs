@@ -41,7 +41,7 @@ test('JsonPane.css matches its own pin (a bare hash), and the vendored component
 });
 
 test('the shared stylesheet is the pinned copy (the canonical check runs in CI: scripts/check-ui-standard.sh)', () => {
-  assert.equal(sha(path.join(root, 'web/src/standalone-ui.css')), fs.readFileSync(path.join(root, 'scripts/standalone-ui.sha256'), 'utf8').trim());
+  assert.equal(sha(path.join(root, 'web/src/standalone-ui.css')), fs.readFileSync(path.join(root, 'scripts/standalone-ui.sha256'), 'utf8').trim().split(/\s+/)[0]);
 });
 
 test('the talk-track dialog is the shared component (no hand-rolled dialog in the app)', () => {

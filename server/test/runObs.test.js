@@ -98,8 +98,8 @@ test('API: /api/run-observability is null before any run; a live run and a scena
     const empty = (await l.get('/api/run-observability')).json;
     assert.equal(empty.record, null); assert.ok(empty.streams.length >= 2);
     const out = (await l.send('POST', '/api/run', { prompt: INJECTION })).json;
-    assert.match(out.runId, /^run-\d+$/);
-    const live = (await l.get('/api/run-observability')).json;
+    assert.match(out.runId, /^run-m\d+-default-g\d+-\d+$/);
+    const live = (await l.get(`/api/run-observability?runId=${out.runId}`)).json;
     assert.equal(live.run.kind, 'live'); assert.equal(live.record.runId, out.runId);
     assert.deepEqual(assertRunObservability(live.record), []);
     assert.equal(lines.length, live.record.rows.filter((r) => r.origin === 'simulated').length, 'one stdout line per simulated row');
@@ -127,6 +127,6 @@ test('the run list is bounded', async () => {
   try {
     for (let i = 0; i < 25; i++) await l.send('POST', '/api/scenario/clean-prompt-passes', {});
     assert.equal((await l.get('/api/log')).json.runs.length, 20);
-    assert.equal((await l.get('/api/log')).json.runs[0].runId, 'run-25');
+    assert.equal((await l.get('/api/log')).json.runs[0].runId, 'run-m0-default-g1-25');
   } finally { await l.close(); }
 });

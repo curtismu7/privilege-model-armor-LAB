@@ -4,6 +4,7 @@ import { Card, Chip, HOT, Json } from "../components/Bits.jsx";
 import GatewayTrace from "../gateway-trace/GatewayTrace.jsx";
 import RunObservability from "../run-observability/RunObservability.jsx";
 import { hopResultText, ms } from "../fmt";
+import RealInspectorResult from "./RealInspectorResult.jsx";
 
 // What the page says first about one run. outcome: passed | blocked | error. A pass can still carry a logged finding (advisory) or an unchecked call (failed open).
 export function verdictOf(run) {
@@ -119,7 +120,7 @@ function RunDetail({ run, exchanges, obs, source, kicker, label, showRecord }) {
           <dt>Model requests</dt><dd data-testid="left-requests">{run.leftBehind.modelRequests}</dd>
         </dl>
       </section>
-      {showRecord && <RunObservability record={obs?.record ?? null} source={source} streams={obs?.streams || []} title="What this run left behind" />}
+      {showRecord && <RunObservability record={obs?.record ?? null} source={obs?.record?.source || source} streams={obs?.streams || []} title="What this run left behind" />}
     </>
   );
 }
@@ -167,6 +168,7 @@ export default function Result({ last, obs, source }) {
       </Card>
     );
   }
+  if (last.kind === "real-inspector") return <div ref={top}><RealInspectorResult result={last.result} obs={obs} /></div>;
   if (last.kind === "live") {
     return (
       <div className="stack" data-testid="result" data-run={runId} ref={top}>

@@ -19,7 +19,7 @@ export const putKey = (patch) => call("PUT", "/api/key", patch);
 export const getScenarios = () => call("GET", "/api/scenarios");
 export const postRun = (prompt) => call("POST", "/api/run", { prompt });
 export const postScenario = (id) => call("POST", `/api/scenario/${encodeURIComponent(id)}`, {});
-export const getObservability = () => call("GET", "/api/run-observability");
+export const getObservability = ({ runId } = {}) => call("GET", `/api/run-observability${runId ? `?runId=${encodeURIComponent(runId)}` : ""}`);
 export const getRunLog = () => call("GET", "/api/log");
 export const postReset = () => call("POST", "/api/reset", {});
 // Rule 19: the server-side Mock/Real toggle: exactly { source }. A 409 (Real not available) comes back as data with the reason.
@@ -28,4 +28,5 @@ export const setMode = (source) => call("POST", "/api/mode", { source });
 export const getPaths = () => call("GET", "/api/paths");
 export const postPathScenario = (id) => call("POST", `/api/path-scenario/${encodeURIComponent(id)}`, {});
 export const postGeminiLive = (body) => call("POST", "/api/gemini-live", body);
+export const getGeminiSnippets = () => call("GET", "/api/gemini-live/snippets");
 export const postVertexCall = (body) => call("POST", "/api/vertex-call", body);

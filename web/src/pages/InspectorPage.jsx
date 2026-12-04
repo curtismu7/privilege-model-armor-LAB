@@ -26,6 +26,7 @@ export default function InspectorPage({ lab }) {
   const [runError, setRunError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState(null);
+  useEffect(() => { setRunError(null); }, [lab.attempt]);
   const max = lab.info.bounds.maxPromptChars;
 
   const adopt = useCallback((body) => { setView(body); setDraft(draftOf(body)); }, []);
@@ -51,18 +52,19 @@ export default function InspectorPage({ lab }) {
     setRunError(null);
     try { window.history.replaceState(null, "", `#inspector/${id}`); } catch { /* ignore */ }
     const r = await lab.runScenario(id);
-    if (!r.ok) setRunError(r.message);
+    if (!r.ok && !r.stale) setRunError(r.message);
   };
   const run = async () => {
     setRunError(null);
     try { window.history.replaceState(null, "", "#inspector"); } catch { /* ignore */ }
     const r = await lab.runLive(prompt);
-    if (!r.ok) setRunError(r.message);
-    else await refreshKey();
+    if (!r.ok) { if (!r.stale) setRunError(r.message); return; }
+    await refreshKey();
   };
   const save = async () => {
     setSaving(true); setSaveError(null); setNotice(null);
     try {
+      if (lab.source === "real") return;
       const r = await putKey(patchFor(draft));
       if (!r.ok) { setSaveError(r.body?.message || `HTTP ${r.status}`); return; }
       const { replaced, ...v } = r.body;
@@ -93,6 +95,10 @@ export default function InspectorPage({ lab }) {
         {activeScenario ? <p data-testid="scenario-summary">{visible(activeScenario.story)}</p> : <p className="muted">A scenario runs on a fresh key and a fresh clock and never touches the key below.</p>}
       </section>
 
+      {lab.source === "real" && <Card tone={lab.info.realLanes?.inspector.available ? "lesson" : "warn"} kicker="Inspector Real lane" title={lab.info.realLanes?.inspector.available ? "Your run uses the configured gateway route" : "Inspector Real is unavailable"} testId="inspector-real-lane">
+        <p>{visible(lab.info.realLanes?.inspector.reason || `pma-inspector-json/1 to ${lab.info.realLanes?.inspector.via}`)}</p>
+        <p className="muted">Scenarios and this saved key's settings are still the Mock engine. Your own run posts a bounded prompt to the configured inspector route, not the model or the mock inspector.</p>
+      </Card>}
       <div className="cols cols--result">
         <div className="stack">
           <KeyPanel view={view} info={lab.info} draft={draft} setDraft={setDraft} onSave={save} saving={saving} saveError={saveError} notice={notice} dirty={dirty} />
@@ -113,7 +119,7 @@ export default function InspectorPage({ lab }) {
               </div>
             </div>
             <div className="seg">
-              <button type="button" className="primary" onClick={run} disabled={lab.busy || dirty || empty || tooLong || keyProblems(draft, lab.info.bounds).length > 0} data-testid="run">Run on this key</button>
+              <button type="button" className="primary" onClick={run} disabled={lab.busy || (lab.source !== "real" && (dirty || keyProblems(draft, lab.info.bounds).length > 0)) || empty || tooLong || (lab.source === "real" && prompt.length > 2000)} data-testid="run">{lab.source === "real" ? "Run Real inspector probe" : "Run on this key"}</button>
               {dirty && <span className="muted" data-testid="run-hint">Apply the key first: a run uses the saved key.</span>}
               {empty && <span className="muted" data-testid="empty-hint">Type a prompt to run.</span>}
             </div>

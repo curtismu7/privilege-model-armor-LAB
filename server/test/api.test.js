@@ -40,12 +40,16 @@ test('GET /api/info: mock, Real not available with a plain reason, banner says U
   assert.equal(j.source, 'mock');
   assert.equal(j.mode, 'mock');
   assert.equal(j.realAvailable, false);
-  assert.match(j.realReason, /owner-run/);
-  assert.match(j.realReason, /not built/);
+  assert.match(j.realReason, /PMA_LLM_GATEWAY_URL/);
+  assert.match(j.realReason, /this lab's own \.env/);
   assert.match(j.banner, /UNVERIFIED/);
   assert.deepEqual(j.scenarios, SCENARIOS.map((s) => s.id));
   assert.deepEqual(j.inspectors.map((i) => i.id), ['model-armor', 'azure-content-safety', 'bedrock-guardrails']);
-  assert.equal(/secret|credential|password|apikey/i.test(JSON.stringify(j)), false);
+  const pending = [j];
+  while (pending.length) for (const [key, value] of Object.entries(pending.pop())) {
+    assert.doesNotMatch(key, /secret|password|apikey/i, 'credential-bearing fields are not public; explanatory prose is allowed');
+    if (value && typeof value === 'object') pending.push(value);
+  }
 });
 
 test('POST /api/mode: mock is fine, real and live are refused with a plain message, anything else is a 400', async () => {
@@ -55,7 +59,7 @@ test('POST /api/mode: mock is fine, real and live are refused with a plain messa
     assert.equal(r.status, 409);
     const j = await r.json();
     assert.equal(j.error, 'real_not_available');
-    assert.match(j.message, /not built/);
+    assert.match(j.message, /PMA_|Select "real"/);
   }
   for (const body of [{}, { source: 'moon' }, { source: 5 }, { source: 'mock', x: 1 }, [], 'x']) assert.equal((await post('/api/mode', body)).status, 400, JSON.stringify(body));
   assert.equal((await get('/api/info')).source, 'mock', 'still mock');

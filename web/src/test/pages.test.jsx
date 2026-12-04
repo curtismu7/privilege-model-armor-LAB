@@ -47,7 +47,8 @@ describe("Limits page: what the release notes say versus the lab's model", () =>
     expect(items("limits-model-list")).toEqual([...LAB_MODEL]);
     expect(items("limits-unverified-list")).toEqual([...UNVERIFIED]);
     expect(items("limits-open-list")).toEqual([...NOT_CLAIMED]);
-    expect(text("limits-real-reason")).toMatch(/not built/);
+    expect(text("limits-real-reason")).toMatch(/PMA_LLM_GATEWAY_URL/);
+    expect(text("limits-real-reason")).toMatch(/PMA_GEMINI_WS_URL/);
     expect(SOURCED).toHaveLength(4);
   });
 });

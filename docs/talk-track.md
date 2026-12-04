@@ -12,7 +12,7 @@ The story is told for {{castBrand}}, an invented example. The verticals change t
 
 ## What is simulated, and what is not
 
-Everything is simulated: the three inspectors (Model Armor, Azure AI Content Safety and Bedrock Guardrails are lab stubs with fixed rules), the model, the gateway and the lab clock. Nothing leaves this machine, and a guard refuses any outbound call. Real mode is not built; its toggle is disabled with the reason.
+In the default Mock, everything is simulated: the three inspectors (Model Armor, Azure AI Content Safety and Bedrock Guardrails are lab stubs with fixed rules), the model, the gateway and the lab clock. Nothing leaves this machine, and a guard refuses any outbound call. Independently configured Real inspector and Gemini gateway lanes are available, but their live compatibility is UNVERIFIED; scenarios and the saved-key controls remain Mock.
 
 Say plainly that the stub rules say nothing about how any real inspector detects anything. The lab does not know whether the product offers fail open or fail closed, what its timeout is, what a client receives when a call is blocked, or whether the answer is inspected as well as the prompt. The Limits page lists each of these, and the category names: Model Armor's follow Google's public overview and still need re-checking, and the other two are the lab's own labels.
 

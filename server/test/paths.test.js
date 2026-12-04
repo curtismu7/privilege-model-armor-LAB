@@ -202,7 +202,7 @@ test('POST /api/path-scenario/:id runs every scenario through the API with its c
     assert.equal(r.status, 200, sc.id);
     assert.equal(r.json.ok, true, sc.id);
     assert.ok(lines.length >= 3, `${sc.id}: ${lines.length} lines`);
-    for (const l of lines) assert.match(l, /^\S+ privilege-model-armor-lab decision step=\S+ actor=\S+ result=(passed|stopped|unclear) run=run-\d+$/);
+    for (const l of lines) assert.match(l, /^\S+ privilege-model-armor-lab decision step=\S+ actor=\S+ result=(passed|stopped|unclear) run=run-m\d+-[a-z0-9-]+-g\d+-\d+$/);
     assert.equal(lines.join('\n').includes(CLEAN), false, 'a decision line never holds the prompt');
   }
   const bad = await L.send('POST', '/api/path-scenario/nope', {});
@@ -211,7 +211,7 @@ test('POST /api/path-scenario/:id runs every scenario through the API with its c
 
 test('POST /api/gemini-live: a session through the API, refusals as data, bad bodies refused with a named error', async () => {
   const ok = await L.send('POST', '/api/gemini-live', GOOD);
-  assert.equal(ok.status, 200); assert.equal(ok.json.outcome, 'served'); assert.equal(ok.json.contentInspection.ran, false); assert.match(ok.json.runId, /^run-\d+$/);
+  assert.equal(ok.status, 200); assert.equal(ok.json.outcome, 'served'); assert.equal(ok.json.contentInspection.ran, false); assert.match(ok.json.runId, /^run-m\d+-default-g\d+-\d+$/);
   const refused = await L.send('POST', '/api/gemini-live', { ...GOOD, keyState: 'revoked' });
   assert.equal(refused.status, 200); assert.equal(refused.json.refusal.code, 'virtual_key_revoked');
   for (const body of [{}, { ...GOOD, turns: Array(11).fill('x') }, { ...GOOD, model: 'm'.repeat(65) }, { ...GOOD, apiKey: 'x' }]) {

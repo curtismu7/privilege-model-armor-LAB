@@ -47,7 +47,7 @@ test('no AI attribution in any file', () => {
 // `now` as a parameter (Date.now by default) and runObs.js turns the instant it is given into a string. The vendored files are pinned by their own tests.
 const WALL_CLOCK = ['app.js', 'runObs.js', 'runObservability.js', 'gatewayTrace.js', 'diagramStudioValidate.js'];
 test('the engine never calls the network or a timer for lab time; only the files that stamp a run\'s log lines read a wall clock', () => {
-  const src = walk(path.join(REPO_ROOT, 'server/src')).filter((f) => f.endsWith('.js') && !f.includes('model-gateway-sim') && !f.endsWith('netguard.js') && !f.endsWith('health.js'));
+  const src = walk(path.join(REPO_ROOT, 'server/src')).filter((f) => f.endsWith('.js') && !f.includes('model-gateway-sim') && !f.endsWith('netguard.js') && !f.endsWith('health.js') && !f.endsWith('realTransport.js') && !f.endsWith('realWebSocket.js') && !f.endsWith('realLanes.js'));
   assert.ok(src.length > 20);
   for (const f of src) {
     const t = fs.readFileSync(f, 'utf8');
@@ -93,7 +93,7 @@ test('the CI workflow runs build, test with the UI-standard check, doctor on the
   for (const job of ['build:', 'test:', 'doctor:', 'forbidden-strings:', 'gitleaks:']) assert.ok(ci.includes(`\n  ${job}`), job);
   assert.match(ci, /PORT=7846 npm run doctor/);
   assert.match(ci, /run: npm run build/);
-  assert.match(ci, /run: bash scripts\/check-ui-standard\.sh/);
+  assert.match(ci, /run: .*bash scripts\/check-ui-standard\.sh/);
   assert.match(ci, /validate-content-pack\.mjs/);
   assert.match(ci, /forbidden-strings:\n(?:    #.*\n)*    if: github\.event\.pull_request\.head\.repo\.fork != true/, 'the forbidden-strings job skips a fork\'s pull request (no secret there)');
 });

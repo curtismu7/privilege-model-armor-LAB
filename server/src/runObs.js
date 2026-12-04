@@ -1,7 +1,7 @@
 // Rule 27: this lab's side of the shared run-observability panel. Pure functions around the vendored collector (runObservability.js, never
 // edited here): the events one run (or one scenario, several runs) leaves behind, the one stdout line each decision writes, and the record builder.
 //
-// Mock only: every row is `simulated` and is an event this lab's own mock computed on this run (nothing is invented; a layer the mock never
+// Mock: every row is `simulated` and is an event this lab's own mock computed on this run (nothing is invented; a layer the mock never
 // touched says so). The lab reads no logs, so only the collector core is vendored (no readers file). Time = when the lab computed it: the
 // run's wall-clock start (passed in, never read here) plus the lab clock's offsets (each hop's start and length), so the rows and the stdout
 // lines carry the same instants.
@@ -101,14 +101,27 @@ export function mockLayers(events) {
   }));
 }
 
-// run: { id, startedAt (ISO), endedAt (ISO), events }.
+// run: { id, startedAt (ISO), endedAt (ISO), events }. Real results hold responses, never recomputed mock events.
 export async function buildRunRecord(run, { clock = () => 0 } = {}) {
   if (!run) return null;
-  return createRunObservability({ clock }).collectRun({ runId: run.id, startedAt: run.startedAt, endedAt: run.endedAt, source: 'mock', layers: mockLayers(run.events) });
+  if (run.source !== 'real') return createRunObservability({ clock }).collectRun({ runId: run.id, startedAt: run.startedAt, endedAt: run.endedAt, source: 'mock', layers: mockLayers(run.events) });
+  const responses = LAYERS.map((layer) => ({ layer, products: [], reason: 'The lab reads no product log. Only a received response can appear here.', responses: run.events.filter((e) => e.layer === layer) }));
+  return createRunObservability({ clock }).collectRun({ runId: run.id, startedAt: run.startedAt, endedAt: run.endedAt, source: 'real', layers: responses });
+}
+
+// Real rows quote what the configured route returned. They do not report a product log or infer an internal check.
+export function eventsForReal(result, { baseMs }) {
+  const at = new Date(baseMs).toISOString();
+  const inspector = result.lane === 'inspector';
+  return [
+    { at, layer: 'agent', outcome: 'info', message: `The lab sent its ${inspector ? 'inspector HTTP request' : 'Gemini Live WebSocket request'} through the owner-configured gateway route.` },
+    { at, layer: 'privilege', outcome: result.error ? 'info' : (result.inspection?.outcome || 'info'), message: result.error ? `The configured route returned an error: ${result.error.code}.` : inspector ? `The configured route answered HTTP ${result.status}; ${result.inspection?.observed ? `it supplied ${result.inspection.value}` : 'no supported verdict was supplied'}.` : `The WebSocket session observed ${result.completedTurns || 0} completed turns and ${result.events?.length || 0} events.`, detail: inspector ? { status: result.status, findings: result.findings?.length || 0 } : { protocol: result.protocol, turns: result.completedTurns || 0 } },
+    { at, layer: 'resource', outcome: 'info', message: inspector ? 'The lab did not call a model provider on this inspector probe route.' : `${result.responseText ? 'Response text was returned on the wire.' : 'No model response text was observed on this connection.'} No product audit log was read.` },
+  ];
 }
 
 // Where a run leaves logs and where they could stream (rule 27: the README says the same). The lab reads no log and claims no product logged anything.
 export const STREAMS = Object.freeze([
   { product: 'This lab (stdout)', lives: 'one line per decision on the lab\'s standard output (docker logs)', streams: 'a collector could ship it to a log index; this lab does not' },
-  { product: 'The Privilege gateway', lives: 'not read by this lab (no Real mode yet)', streams: 'the Privilege SIEM export; whether the product logs an inspector\'s finding, and how, is UNVERIFIED' },
+  { product: 'The Privilege gateway', lives: 'product logs are not read in either Mock or Real; this lab displays only received wire responses', streams: 'the Privilege SIEM export; whether the product logs an inspector\'s finding, and how, is UNVERIFIED' },
 ]);
