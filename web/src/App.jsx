@@ -3,6 +3,7 @@ import TopMenu, { applyFontSize } from "./top-menu/TopMenu.jsx";
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
 import AboutDialog from "./about/AboutDialog.jsx";
 import ModeToggle from "./components/ModeToggle.jsx";
+import ShelfLink from "./components/ShelfLink.jsx";
 import ModeModal from "./mode-modal/ModeModal.jsx";
 import PresenterSay from "./components/PresenterSay.jsx";
 import useLab from "./hooks/useLab";
@@ -103,7 +104,9 @@ export default function App() {
           onVersion={() => setAboutOpen((v) => !v)}
           onReset={reset}
           extra={<ModeToggle source={source || "mock"} info={info} onSwitch={lab.switchMode} />}
-        />
+        >
+          <ShelfLink />
+        </TopMenu>
       </header>
       <main className="page">
         {lab.forgotten && (
