@@ -12,6 +12,7 @@ import { allPassed } from './doctor.js';
 import { LabError, invalidRequest } from './errors.js';
 import { runGuard, validatePrompt } from './guardPath.js';
 import { createHealth } from './health.js';
+import { mountShelfRoute } from './shelfLink.js';
 import { INSPECTOR_STATES, describeInspectors } from './inspectors.js';
 import { AUTHORITIES, FAIL_MODES, validateKeyPatch } from './keyInspector.js';
 import { REPLY_NAMES } from './model.js';
@@ -56,6 +57,10 @@ export function createApp({
 
   const health = createHealth({ demoId: LAB_ID, demoName: LAB_NAME, version, runChecks, allPassed, mockOnly: () => true });
   app.use('/api/health', health.router);
+  // GET /api/shelf: the Demo Shelf URL for the header's Shelf link (shared/shelf-link-server; SHELF_URL, null when unset).
+  const shelf = express.Router();
+  mountShelfRoute(shelf, { env });
+  app.use('/api', shelf);
 
   // The workspace of a request (rule 13): a bad X-Workspace is a 400 with a message, never silently the default.
   // A workspace the server has to CREATE for this request is announced with `X-Workspace-Fresh: 1`. A page that has already used its id sees that header and knows the server
