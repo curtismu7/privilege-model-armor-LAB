@@ -45,9 +45,12 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
     expect(screen.queryByTestId("mode-modal")).toBeNull();
   });
 
-  it("the modal stays MOCK even when a stale page is told the lab is in Real (Real is not built; no REAL label over a lab that has none)", async () => {
+  it("the modal reports REAL when the server says Real is selected and explains that scenarios stay Mock", async () => {
     await h.mount({ keepModal: true, overrides: { "/api/info": async (_init, _u, go) => { const r = await go(); return jsonResponse(200, { ...(await r.json()), source: "real", realAvailable: true }); } } });
-    expect(screen.getByTestId("mode-modal")).toHaveAttribute("data-mode", "mock");
+    const modal = screen.getByTestId("mode-modal");
+    expect(modal).toHaveAttribute("data-mode", "real");
+    expect(modal).toHaveTextContent(MODE_LINES.real);
+    expect(modal).toHaveTextContent(/Mock scenarios remain simulated/);
   });
 
   it("shows the mode in the header and a Mock / Real toggle: Mock pressed, Real DISABLED with the plain reason from the server", async () => {
@@ -59,7 +62,8 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
     const info = await h.lab.json("/api/info");
     expect(real).toHaveAttribute("title", info.realReason);
     expect(text("real-reason")).toBe(info.realReason);
-    expect(info.realReason).toMatch(/not built/);
+    expect(info.realReason).toMatch(/PMA_LLM_GATEWAY_URL/);
+    expect(info.realReason).toMatch(/PMA_GEMINI_WS_URL/);
   });
 
   it("the server's 409 for Real is shown as the server worded it (a stale page that still asks)", async () => {
@@ -68,7 +72,7 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
     const real = screen.getByTestId("mode-real");
     expect(real).not.toBeDisabled();
     await user.click(real);
-    await waitFor(() => expect(screen.getByTestId("mode-error-banner")).toHaveTextContent(/not built/));
+    await waitFor(() => expect(screen.getByTestId("mode-error-banner")).toHaveTextContent(/PMA_LLM_GATEWAY_URL/));
     expect(text("mode")).toBe("Mock");
     const posts = h.lab.calls.filter((c) => c.path === "/api/mode" && c.method === "POST");
     expect(posts.map((c) => c.body)).toEqual([{ source: "real" }]);
@@ -86,11 +90,12 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
     expect(h.lab.calls.filter((c) => c.path === "/api/mode").length).toBe(posts);
   });
 
-  it("names a server that is down instead of a blank page, and offers a retry", async () => {
+  it("names a server that is down instead of a blank page, and offers a retry without guessing an unknown mode", async () => {
     await h.mount({ keepModal: true, overrides: { "/api/info": () => jsonResponse(502, { error: "bad_gateway", message: "The lab server did not answer." }) } }).catch(() => {});
     expect(await screen.findByTestId("load-error")).toHaveTextContent(/Could not load the lab/);
     expect(screen.getByTestId("retry")).toBeInTheDocument();
-    expect(screen.getByTestId("mode-modal").textContent.length).toBeGreaterThan(40); // never blank: a failed load still says the lab is simulated
+    // Mode is unknown while /api/info has failed: never claim either Mock or Real.
+    expect(screen.queryByTestId("mode-modal")).toBeNull();
   });
 
   it("presenter mode shows the talk-track line for the page, with the header mode badge; P toggles and Escape leaves", async () => {
@@ -103,7 +108,7 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
     fireEvent.keyDown(window, { key: "p" });
     expect(screen.getByTestId("presenter")).toHaveAttribute("aria-pressed", "true");
     await nav(user, "Diagram");
-    expect(screen.getByTestId("presenter-say")).toHaveTextContent(/Everything is simulated/);
+    expect(screen.getByTestId("presenter-say")).toHaveTextContent(/In the default Mock, everything is simulated/i);
     expect(text("mode")).toBe("Mock");
   });
 
@@ -126,17 +131,18 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
     expect(h.lab.calls.some((c) => c.path === "/api/reset" && c.method === "POST")).toBe(true);
   });
 
-  it("the version button opens THIS lab's notes (never another lab's release notes): Mock only, Real not built, the sourced claims, UNVERIFIED, no claim about detection, a Limits link", async () => {
+  it("the version button opens THIS lab's notes (never another lab's release notes): Mock and the two independent Real lanes, the sourced claims, UNVERIFIED, no claim about detection, a Limits link", async () => {
     const user = await h.mount();
     await user.click(screen.getByTestId("version"));
     const dialog = await screen.findByTestId("about-dialog");
     expect(screen.queryByTestId("release-notes")).toBeNull();
     expect(document.body.textContent).not.toMatch(/Token Workbench/);
     expect(dialog).toHaveTextContent(/Privilege Model Armor LAB v/);
-    expect(dialog).toHaveTextContent(/Mock only/);
-    expect(dialog).toHaveTextContent(/Real mode is not built/);
+    expect(dialog).toHaveTextContent(/Mock: stub inspectors/);
+    expect(dialog).toHaveTextContent(/Real: only the independently configured inspector and Gemini Live routes are called/);
     expect(dialog).toHaveTextContent(/UNVERIFIED/);
     expect(dialog).toHaveTextContent(/no claim about any vendor's detection quality/);
+    expect(dialog).not.toHaveTextContent("null"); // a lane with no refusal reason renders no extra paragraph
     const info = await h.lab.json("/api/info");
     for (const claim of info.sourced) expect(dialog).toHaveTextContent(claim.slice(0, 40));
     expect(dialog.textContent).not.toMatch(/JWKS|introspection|FAPI/);

@@ -13,6 +13,12 @@ services:
       PORT: "7846"
       PMA_BIND: 0.0.0.0
       LAB_ALLOWED_HOSTS: ${LAB_ALLOWED_HOSTS:-local.ping-devops.com,privilege-model-armor-lab.local.ping-devops.com}
+      PMA_LLM_GATEWAY_URL: ${PMA_LLM_GATEWAY_URL:-}
+      PMA_LLM_VIRTUAL_KEY: ${PMA_LLM_VIRTUAL_KEY:-}
+      PMA_LLM_MODEL: ${PMA_LLM_MODEL:-}
+      PMA_LLM_INSPECTOR_PATH: ${PMA_LLM_INSPECTOR_PATH:-}
+      PMA_GEMINI_WS_URL: ${PMA_GEMINI_WS_URL:-}
+      PMA_GEMINI_MODEL: ${PMA_GEMINI_MODEL:-}
       # The header's Shelf link (GET /api/shelf). A container cannot read ~/Development/.env.
       SHELF_URL: ${SHELF_URL:-https://local.ping-devops.com:8443/demo-shelf}
     read_only: true

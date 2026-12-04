@@ -24,10 +24,10 @@ export const PAGES = [
   { id: "stories", label: "Stories and talk track", View: StoriesPage },
   { id: "limits", label: "Limits (UNVERIFIED)", View: LimitsPage },
 ];
-// The Real-or-mock modal (shared/mode-modal) says what the old simulation banner said. Real mode is not built, so the mode is fixed at MOCK.
-// The server's own BANNER (server/src/banner.js, also in /api/info) is left as it is: server tests and the doctor pin it.
+// The Real-or-mock modal reports actual mode. Availability is independent per Real lane and scenarios always stay Mock.
 export const MODE_LINES = {
   mock: "Everything here is simulated: the inspectors are lab stubs, with no Google Cloud Model Armor, Azure AI Content Safety, Amazon Bedrock Guardrails, Gemini Live, Vertex AI, Google Cloud service account, gateway, LLM provider or network call. Only the 2026-11-21 release notes are sourced, and the Gemini Live and Vertex AI pages repeat what Ping's 2026-11-23 deck says, unchecked; everything else is UNVERIFIED, this lab's own model.",
+  real: "REAL: only the configured inspector and Gemini gateway routes make outbound calls. Returned HTTP/WebSocket data is observed response evidence, not a product log. Mock scenarios remain simulated, an unconfigured lane stays unavailable, and no content inspection, usage or audit is inferred where the wire supplies none.",
 };
 // One line per page above the content.
 const PAGE_INTRO = {
@@ -88,7 +88,7 @@ export default function App() {
         <span className="shell-brand">
           <span className="shell-logo" aria-hidden="true">PMA</span>
           <h1>{visible(story?.name || "Privilege Model Armor LAB")}</h1>
-          {source && <span className="shell-badge" data-testid="mode" title="Mock: nothing leaves this machine">{source === "real" ? "Real" : "Mock"}</span>}
+          {source && <span className="shell-badge" data-testid="mode" title={source === "real" ? "Real: only configured gateway lanes make calls; scenarios stay Mock" : "Mock: nothing leaves this machine"}>{source === "real" ? "Real" : "Mock"}</span>}
         </span>
         <nav className="shell-nav" aria-label="Lab sections">
           {PAGES.map((p) => <a key={p.id} href={`#${p.id}`} aria-current={page === p.id ? "page" : undefined} onClick={(e) => { e.preventDefault(); select(p.id); }}>{p.label}</a>)}
@@ -129,7 +129,7 @@ export default function App() {
           {lab.error && !story ? null : !story || !info ? <p className="muted" role="status">Loading...</p> : <View key={`${page}-${lab.epoch}`} lab={lab} />}
         </div>
       </main>
-      <ModeModal mode="mock" lines={MODE_LINES} storageKey="pma-mode" />
+      <ModeModal mode={source || null} lines={MODE_LINES} storageKey="pma-mode" />
       <AboutDialog isOpen={aboutOpen} onClose={() => setAboutOpen(false)} info={info} version={info?.version ? `v${info.version}` : ""} />
       <TalkTrackDialog isOpen={talkOpen} onClose={() => setTalkOpen(false)} talk={story?.talkTrack ?? []} />
     </div>

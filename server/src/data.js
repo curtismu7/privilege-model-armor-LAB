@@ -22,7 +22,7 @@ export const LAB_MODEL = Object.freeze([
   'Malformed findings are a named error (inspector_malformed_findings, 502), never a pass: the model is not called, and neither fail open nor advisory turns it into a pass.',
   'Selecting another inspector replaces the first; two at once are refused with the named error two_inspectors and the key keeps what it had.',
   'Each browser tab keeps its own workspace id in sessionStorage and the server keeps a bounded number of workspaces (the least recently used is forgotten). A duplicated tab copies the id: tabs in the same browser tell each other and the later one takes a new id, but without BroadcastChannel (or when two tabs start at the same moment and both back off) a duplicate can still share a workspace, key and last result. A workspace the server forgot is announced on the page.',
-  'The key has nothing to log in with: the stubs need no login, and a real Model Armor login would be write-only (Real mode is not built).',
+  'The Mock LLM key has nothing to log in with: its stubs need no login. The optional owner-configured Real gateway credential is server-side and write-only; it never appears in an API response, snippet or log. Live compatibility is unverified.',
 ]);
 
 // Not known. Each line is a choice the lab made without a source.

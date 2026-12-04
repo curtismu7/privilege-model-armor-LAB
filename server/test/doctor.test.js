@@ -22,5 +22,5 @@ test('the banner says what is simulated, names the three vendors as NOT called, 
   assert.match(BANNER, /UNVERIFIED/);
   assert.match(BANNER, /no Google Cloud Model Armor/);
   assert.match(NOT_REAL, /owner-run/);
-  assert.match(NOT_REAL, /Google Cloud project/);
+  assert.match(NOT_REAL, /UNVERIFIED/);
 });

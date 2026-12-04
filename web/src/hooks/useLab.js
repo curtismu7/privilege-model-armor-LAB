@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clearScenarioHash } from "../nav.js";
 import { markWorkspaceUnused, onWorkspaceForgotten } from "../workspace.js";
-import { getInfo, getObservability, getStory, postReset, postRun, postScenario, setMode } from "../api";
+import { getInfo, getObservability, getStory, postGeminiLive, postReset, postRun, postScenario, setMode } from "../api";
 
 const say = (r, what) => r.body?.message || `${what} failed (HTTP ${r.status})`;
 
@@ -19,9 +19,16 @@ export default function useLab() {
   const [modeError, setModeError] = useState(null);
   const [last, setLast] = useState(null); // { kind: "live" | "scenario", result, scenario?, runId, trace } or null before any run
   const [obs, setObs] = useState(null); // the run-observability answer for the last run
+  const [obsRunId, setObsRunId] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
+  const evidenceSeq = useRef(0);
+  const clearEvidence = useCallback(() => { evidenceSeq.current += 1; lastRef.current = null; setLast(null); setObs(null); setObsRunId(null); }, []);
+  const blankObs = useCallback(() => { setObs(null); setObsRunId(null); }, []);
   const [forgotten, setForgotten] = useState(false); // the server forgot this tab's workspace (see workspace.js)
   const [epoch, setEpoch] = useState(0);
+  const lastRef = useRef(null); // lets the eviction callback distinguish the discarded previous run from a still-running request
+  useEffect(() => { lastRef.current = last; }, [last]);
   const seq = useRef(0);
   const verticalRef = useRef(vertical); // the forgotten-workspace handler reads the CURRENT vertical without re-subscribing on every change
   useEffect(() => { verticalRef.current = vertical; }, [vertical]);
@@ -37,49 +44,79 @@ export default function useLab() {
   }, []);
 
   useEffect(() => { load(undefined); }, [load]);
-  // The server made a new lab for an id this tab had already used: what the page showed is gone. Say so, drop the stale result and load everything again.
+  // The server made a new lab for an id this tab had already used: discard older evidence and reload the defaults. A run whose own answer discovers
+  // the eviction keeps its fresh result, even when that answer arrives after the reload; any other old result is dropped by the response guard below.
   // Subscribed once: the handler reads the vertical through a ref, so switching verticals does not tear the subscription down and put it back.
-  useEffect(() => onWorkspaceForgotten(() => { clearScenarioHash(); setForgotten(true); setLast(null); setObs(null); setEpoch((n) => n + 1); load(verticalRef.current ?? undefined); }), [load]);
-  const setVertical = useCallback((v) => { clearScenarioHash(); setVerticalState(v); setEpoch((n) => n + 1); load(v); }, [load]);
+  useEffect(() => onWorkspaceForgotten(() => { clearScenarioHash(); setForgotten(true); setLast(null); lastRef.current = null; blankObs(); setEpoch((n) => n + 1); load(verticalRef.current ?? undefined); }), [load, blankObs]);
+  const setVertical = useCallback((v) => { clearScenarioHash(); blankObs(); setVerticalState(v); setEpoch((n) => n + 1); load(v); }, [load, blankObs]);
 
   // Rule 19: the server decides. A 409 (Real not available) is shown as the server worded it; nothing else changes.
   const switchMode = useCallback(async (source) => {
     if (source === info?.source) return { ok: true, unchanged: true }; // pressing the mode that is already active changes nothing: no request, no reload, no lost run
     const r = await setMode(source);
     if (!r.ok) { setModeError(r.body?.message || `The mode did not change (HTTP ${r.status})`); return { ok: false, message: r.body?.message }; }
-    clearScenarioHash(); setModeError(null); setLast(null); setObs(null); setEpoch((n) => n + 1);
+    clearScenarioHash(); setModeError(null); clearEvidence(); setBusy(false); setEpoch((n) => n + 1);
     await load(vertical ?? undefined);
     return { ok: true };
-  }, [load, vertical, info]);
+  }, [load, vertical, info, clearEvidence]);
 
-  const refreshObs = useCallback(async () => {
-    const r = await getObservability();
+  const refreshObs = useCallback(async (runId, ticket) => {
+    const r = await getObservability(runId ? { runId } : undefined);
+    if (ticket !== evidenceSeq.current) return false;
     setObs(r.ok ? r.body : { record: { error: r.body?.error || "run_observability_failed", message: r.body?.message || `HTTP ${r.status}` }, streams: [] });
+    setObsRunId(runId || null);
+    return true;
   }, []);
 
-  // A run is data, a refusal included. Only a transport or validation failure (4xx/5xx) is returned as { ok: false } for the page to show.
+  // A run is data, a refusal included. A retained Real failure is both: its response and evidence are shown, and { ok: false } keeps the error alert.
   const runLive = useCallback(async (prompt) => {
-    setBusy(true);
+    const ticket = ++evidenceSeq.current;
+    setAttempt(ticket); setLast(null); setObs(null); setObsRunId(null); setBusy(true);
     try {
       const r = await postRun(prompt);
-      if (!r.ok) return { ok: false, status: r.status, message: say(r, "The run"), code: r.body?.error };
+      if (ticket !== evidenceSeq.current) return { ok: false, stale: true };
+      const retainedFailure = !r.ok && r.body?.source === "real" && typeof r.body.runId === "string";
+      if (!r.ok && !retainedFailure) return { ok: false, status: r.status, message: say(r, "The run"), code: r.body?.error };
+      if (lastRef.current) return { ok: false, stale: true }; // a different run completed while this one was in flight
       const { runId, trace, ...result } = r.body;
-      setLast({ kind: "live", result, runId, trace });
-      await refreshObs();
-      return { ok: true };
-    } finally { setBusy(false); }
+      const next = { kind: result.source === "real" ? "real-inspector" : "live", result: retainedFailure ? { ...result, error: { code: result.error, message: result.message } } : result, runId, trace };
+      lastRef.current = next; setLast(next);
+      if (!await refreshObs(runId, ticket)) return { ok: false, stale: true };
+      return retainedFailure ? { ok: false, status: r.status, message: say(r, "The run"), code: r.body?.error } : { ok: true };
+    } finally { if (ticket === evidenceSeq.current) setBusy(false); }
   }, [refreshObs]);
 
   const runScenario = useCallback(async (id) => {
-    setBusy(true);
+    const ticket = ++evidenceSeq.current;
+    setAttempt(ticket); setLast(null); setObs(null); setObsRunId(null); setBusy(true);
     try {
       const r = await postScenario(id);
+      if (ticket !== evidenceSeq.current) return { ok: false, stale: true };
       if (!r.ok) return { ok: false, status: r.status, message: say(r, "The scenario"), code: r.body?.error };
+      if (lastRef.current) return { ok: false, stale: true };
       const { runId, ...scenario } = r.body;
-      setLast({ kind: "scenario", id, scenario, runId });
-      await refreshObs();
+      const next = { kind: "scenario", id, scenario, runId };
+      lastRef.current = next; setLast(next);
+      await refreshObs(runId, ticket);
       return { ok: true };
-    } finally { setBusy(false); }
+    } finally { if (ticket === evidenceSeq.current) setBusy(false); }
+  }, [refreshObs]);
+
+  const runRealGemini = useCallback(async (turns) => {
+    const ticket = ++evidenceSeq.current;
+    setAttempt(ticket); setLast(null); setObs(null); setObsRunId(null); setBusy(true);
+    try {
+      const r = await postGeminiLive({ turns });
+      if (ticket !== evidenceSeq.current) return { ok: false, stale: true };
+      const retainedFailure = !r.ok && r.body?.source === "real" && typeof r.body.runId === "string";
+      if (!r.ok && !retainedFailure) return { ok: false, status: r.status, message: say(r, "The Real session"), code: r.body?.error };
+      if (lastRef.current) return { ok: false, stale: true };
+      const { runId, trace, ...result } = r.body;
+      const next = { kind: "real-gemini", result: retainedFailure ? { ...result, error: { code: result.error, message: result.message } } : result, runId, trace };
+      lastRef.current = next; setLast(next);
+      if (!await refreshObs(runId, ticket)) return { ok: false, stale: true };
+      return retainedFailure ? { ok: false, status: r.status, message: say(r, "The Real session"), code: r.body?.error } : { ok: true, runId };
+    } finally { if (ticket === evidenceSeq.current) setBusy(false); }
   }, [refreshObs]);
 
   const reset = useCallback(async () => {
@@ -88,10 +125,10 @@ export default function useLab() {
     markWorkspaceUnused();
     const r = await postReset();
     clearScenarioHash(); // the address may still name a scenario: Reset takes it out, so the page that opens again does not run it again
-    setForgotten(false); setLast(null); setObs(null); setEpoch((n) => n + 1);
+    setForgotten(false); clearEvidence(); setBusy(false); setEpoch((n) => n + 1);
     await load(vertical ?? undefined);
     return r.ok;
-  }, [load, vertical]);
+  }, [load, vertical, clearEvidence]);
 
-  return { vertical, setVertical, info, story, source: info?.source || null, error, modeError, forgotten, dismissForgotten: () => setForgotten(false), last, obs, busy, epoch, reload: () => load(vertical ?? undefined), switchMode, runLive, runScenario, reset };
+  return { vertical, setVertical, info, story, source: info?.source || null, error, modeError, forgotten, dismissForgotten: () => setForgotten(false), last, obs: obsRunId && obsRunId === last?.runId ? obs : null, busy, attempt, epoch, reload: () => load(vertical ?? undefined), switchMode, runLive, runRealGemini, runScenario, reset };
 }

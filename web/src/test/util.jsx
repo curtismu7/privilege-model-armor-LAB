@@ -9,6 +9,7 @@ import { startLab } from "./harness.js";
 configure({ asyncUtilTimeout: 6000 });
 
 export { screen, waitFor, within, userEvent };
+const expectModalClosed = () => { if (document.querySelector("[data-testid='mode-modal']")) throw new Error("modal still present"); };
 
 // Sets up one real lab per test and removes it after. `lab` is filled by mount(). mount() closes the Real-or-mock modal (it takes focus and is a
 // dialog, so it would make `getByRole("dialog")` ambiguous); `keepModal: true` leaves it open for the tests that are about it.
@@ -21,9 +22,9 @@ export function useLabHarness() {
     if (page) window.location.hash = `#${page}`;
     const user = userEvent.setup();
     render(<App />);
-    const gotIt = await screen.findByTestId("mode-modal-ok");
-    if (!keepModal) fireEvent.click(gotIt);
-    await waitFor(() => { if (!document.querySelector("[data-testid='mode']")) throw new Error("not loaded"); });
+    await waitFor(() => { if (!document.querySelector("[data-testid='mode'], [data-testid='load-error']")) throw new Error("not loaded"); });
+    // Dismissing the intro is fixture setup, not the interaction under test: use the established direct click.
+    if (!keepModal) { fireEvent.click(await screen.findByTestId("mode-modal-ok")); await waitFor(() => expectModalClosed()); }
     return user;
   };
   return ctx;

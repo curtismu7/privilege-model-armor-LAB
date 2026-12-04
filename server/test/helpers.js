@@ -14,8 +14,8 @@ export const code = (fn) => { try { fn(); } catch (e) { return e.code ?? e.name;
 
 // A running app (the default customer config, never the author's own file) on an ephemeral loopback port with a quiet health timer and no stdout lines
 // (pass `log` to capture them). Returns { base, get, send, close }.
-export async function startLab({ log = () => {}, now, distDir, customer } = {}) {
-  const { server, url } = await startHttpServer({ port: 0, host: '127.0.0.1', app: createApp({ runChecks: () => [], log, ...(now ? { now } : {}), ...(distDir ? { distDir } : {}), customer: customer ?? validateConfig({}), env: {} }) });
+export async function startLab({ log = () => {}, now, distDir, customer, env = {}, gatewayTestOverride = null, gateway, netguard = null } = {}) {
+  const { server, url } = await startHttpServer({ port: 0, host: '127.0.0.1', app: createApp({ runChecks: () => [], log, ...(now ? { now } : {}), ...(distDir ? { distDir } : {}), customer: customer ?? validateConfig({}), env, gatewayTestOverride, ...(gateway ? { gateway } : {}), netguard }) });
   const base = url.replace(/\/$/, '');
   const call = async (method, path, body, headers = {}) => {
     const res = await fetch(`${base}${path}`, {

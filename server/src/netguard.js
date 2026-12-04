@@ -1,5 +1,5 @@
-// Runtime netguard: zero real outbound. Every non-loopback socket, DNS lookup, fetch and UDP send is refused and recorded.
-// Every engine here runs in-process on a lab clock, so nothing in this app has a reason to leave the machine.
+// Runtime netguard: Mock makes zero outbound calls. While Real is selected the app's own configured gateway hostnames alone may leave;
+// every unrelated socket, DNS lookup, fetch and UDP send is refused and recorded. All in-process mock engines still use only the lab clock.
 import dns from 'node:dns';
 import net from 'node:net';
 import dgram from 'node:dgram';
@@ -9,9 +9,13 @@ let active = null;
 
 export function installNetguard(allow = []) {
   if (active) return active;
-  // The allowlist is empty: this lab has no Real mode yet, so it makes zero real outbound calls. Only loopback may be reached.
+  // Mock has no outbound exception. Real supplies only its configured lane hosts, only while selected.
+  let dynamicHosts = () => [];
   const allowed = new Set(allow.map((h) => String(h).toLowerCase()).filter(Boolean));
-  const mayLeave = (h) => isLoopbackHost(h) || allowed.has(String(h).toLowerCase());
+  const mayLeave = (h) => {
+    const name = String(h).toLowerCase();
+    return isLoopbackHost(name) || allowed.has(name) || dynamicHosts().includes(name);
+  };
   // A literal IP address needs no name lookup, so looking it up (listen() does, for an opted-in PMA_BIND) reaches no name server. Connecting to it is still
   // refused by the socket guard below, so only the lookup is allowed.
   const noLookupNeeded = (h) => net.isIP(String(h)) !== 0;
@@ -83,6 +87,8 @@ export function installNetguard(allow = []) {
   };
   active = {
     attempts,
+    allowWhile(fn) { dynamicHosts = typeof fn === 'function' ? fn : () => []; },
+    wouldAllow: (host) => mayLeave(host),
     allow(host) { const h = String(host || '').toLowerCase(); if (h) allowed.add(h); },
     restore() {
       for (const [holder, name, orig] of savedResolvers) holder[name] = orig;
