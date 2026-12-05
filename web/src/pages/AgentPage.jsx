@@ -10,6 +10,7 @@ import EvidenceColumn from "../agent-run/EvidenceColumn.jsx";
 import AgentRunLayout from "../agent-run/AgentRunLayout.jsx";
 import useRevealedHops from "../agent-run/useRevealedHops.js";
 import { nowOf } from "../agent-run/nowLine.js";
+import { txt } from "../evidence/lanes";
 import { governanceOf } from "../agent-run/governance.js";
 import { getScenarios, postAgent } from "../api";
 import { visible } from "../safeText";
@@ -51,16 +52,75 @@ export function promptGroups(scenarios = []) {
   ];
 }
 
-// The verdict banner reads the call's HTTP status, never a hopeful word: the last answer of the AI Gateway (or the Real route), or the agent's own error.
-export function decisionOf(turn, hops) {
+// The run in one reading, for the banner, the Now line and the header tag alike (review S1): the last answer of the AI Gateway (or the Real
+// route) decides it, read from its HTTP status, never a hopeful word; or the agent's own error. A scenario can refuse or fail one call and go on to
+// another (fail closed then fail open, a timeout then a longer timeout): that earlier answer is named in every place, never taken for the end of the run.
+const isAnswer = (h) => h.kind === "gateway-answer" || h.kind === "real-inspection";
+const isStop = (h) => h.verdict === "deny" || h.verdict === "error";
+const httpOf = (h) => (h.response?.status ? ` (HTTP ${h.response.status})` : "");
+const answerAt = (h) => `the call at step ${h.n} ${h.verdict === "deny" ? "was refused" : "failed"}${httpOf(h)}`;
+const titled = (h) => `step ${h.n}: ${txt(h.title || h.kind || "a step")}`;
+const WORD = { done: "Done", stopped: "Stopped" }; // the kit's words (agent-run/nowLine.js)
+export function readingOf(turn, hops) {
   if (!turn || turn.working || !hops.length) return null;
-  if (!turn.ok) return { outcome: "ERROR", text: `The request stopped: ${turn.answer?.message || turn.answer?.error || "the agent did not answer"}` };
-  const last = [...hops].reverse().find((h) => h.kind === "gateway-answer" || h.kind === "real-inspection");
-  if (!last) return null; // an explanation, a key change or a reset claims no verdict
-  const status = last.response?.status;
-  if (last.verdict === "ok") return { outcome: "PERMIT", text: `The last call through the AI Gateway was answered${status ? ` (HTTP ${status})` : ""}.` };
-  if (last.verdict === "deny") return { outcome: "DENY", text: `The AI Gateway refused the last call${status ? ` (HTTP ${status})` : ""}.` };
-  return { outcome: "ERROR", text: `The last call did not give a usable answer${status ? ` (HTTP ${status})` : ""}; this is not a pass.` };
+  const ran = hops.filter((h) => h.verdict !== "skip");
+  const answers = ran.filter(isAnswer);
+  const final = answers.at(-1);
+  const earlier = answers.slice(0, -1).filter((h) => h.verdict !== "ok");
+  if (!turn.ok) {
+    // The request stopped: at the first refusal or failure after the last call that finished.
+    const stop = ran.find((h) => isStop(h) && h.n > (final?.n ?? 0)) || ran.at(-1);
+    return { outcome: "ERROR", final, earlier: final ? [...earlier, ...(final.verdict === "ok" ? [] : [final])] : earlier, stop, gaps: [] };
+  }
+  if (!final) return null; // an explanation, a key change or a reset claims no verdict
+  // The steps of the final call: from the step that sent it (a Real inspection is one step).
+  const sent = final.kind === "gateway-answer" ? [...ran].reverse().find((h) => h.kind === "gateway-call" && h.n < final.n) : null;
+  const call = ran.filter((h) => h.n >= (sent?.n ?? final.n) && h.n <= final.n);
+  const outcome = final.verdict === "ok" ? "PERMIT" : final.verdict === "deny" ? "DENY" : "ERROR";
+  return { outcome, final, earlier, stop: outcome === "PERMIT" ? null : call.find(isStop) || final, gaps: outcome === "PERMIT" ? call.filter(isStop) : [] };
+}
+
+export function decisionOf(turn, hops) {
+  const r = readingOf(turn, hops);
+  if (!r) return null;
+  const before = r.earlier.length ? ` Earlier in this run: ${r.earlier.map(answerAt).join("; ")}.` : "";
+  if (!turn.ok) return { outcome: "ERROR", text: `The request stopped: ${turn.answer?.message || turn.answer?.error || "the agent did not answer"}${before}` };
+  const status = httpOf(r.final);
+  // A check on the answered call that got no answer (fail open) is named: the call went through, that check did not happen.
+  const gaps = r.gaps.length ? ` On that call: ${r.gaps.map((h) => `${txt(h.title || h.kind)} (step ${h.n})`).join("; ")}.` : "";
+  if (r.outcome === "PERMIT") return { outcome: "PERMIT", text: `The last call through the AI Gateway was answered${status}.${gaps}${before}` };
+  if (r.outcome === "DENY") return { outcome: "DENY", text: `The AI Gateway refused the last call${status}.${before}` };
+  return { outcome: "ERROR", text: `The last call did not give a usable answer${status}; this is not a pass.${before}` };
+}
+
+// The Now line once the run has finished, from the same reading as the banner. While the steps play, and for a turn with no verdict, it is the
+// kit's own line (nowOf), unchanged.
+export function labNow(live, decision, turn, hops) {
+  const base = nowOf(live);
+  if (!base || !live.done || live.held || !decision) return base;
+  const r = readingOf(turn, hops);
+  if (!r) return base;
+  const before = r.earlier.length ? `; earlier, ${r.earlier.map(answerAt).join("; ")}` : "";
+  let state, text;
+  if (r.outcome === "PERMIT") {
+    const ran = hops.filter((h) => h.verdict !== "skip").length;
+    state = "done"; text = `${ran} ${ran === 1 ? "step" : "steps"} ran: the last call was answered${httpOf(r.final)} at step ${r.final.n}${before}`;
+  } else {
+    state = "stopped"; text = `at ${titled(r.stop)}${before}`;
+  }
+  return { state, text, word: WORD[state], announce: `${WORD[state]}: ${text}` };
+}
+
+// The header tag: a refusal reads Refused; an error is not a refusal, so the agent is simply ready for the next request (review S5).
+export function statusOf({ busy, playing, decision }) {
+  if (busy || playing) return "running";
+  if (!decision) return "ready";
+  return decision.outcome === "PERMIT" ? "done" : decision.outcome === "DENY" ? "refused" : "ready";
+}
+
+// The turns saved with "Save run (JSON)": only the turn whose run is on screen, and your words as step 1 shows them (masked by the server).
+export function saveTurnsOf(turns, runKey) {
+  return turns.filter((t) => t.key && t.key === runKey).map((t) => ({ you: t.hops?.[0]?.request?.body?.message ?? "", text: t.answer?.assistantText || t.answer?.message || null }));
 }
 
 // Sequence first (the default), the reel and the opt-in Flow. Topology draws a sign-in delegation chain and Tokens shows user and agent tokens:
@@ -124,7 +184,7 @@ export default function AgentPage({ lab }) {
       const r = await postAgent(text);
       const answer = r.body?.actions ? r.body : { error: r.body?.error || "agent_unavailable", message: r.body?.message || `The agent did not answer (HTTP ${r.status}).` };
       const hops = Array.isArray(r.body?.hops) ? r.body.hops : [];
-      // A request the agent could not read is its question back to you: nothing ran, the last run stays on the right.
+      // A request the agent could not read is its question back to you: nothing ran, the last run stays in the evidence.
       const question = r.status === 422 && (answer.error === "ambiguous_request");
       const key = hops.length ? ++runKeyRef.current : null;
       if (key) { setRun({ hops, key }); setSelected(null); }
@@ -164,8 +224,9 @@ export default function AgentPage({ lab }) {
     };
   });
   const answered = [...turns].reverse().find((t) => !t.working && !t.question);
-  const decision = reached ? decisionOf([...turns].reverse().find((t) => t.hops?.length && !t.working), run.hops) : null;
-  const status = busy || live.playing ? "running" : decision ? (decision.outcome === "PERMIT" ? "done" : "refused") : "ready";
+  const shownTurn = [...turns].reverse().find((t) => t.hops?.length && !t.working);
+  const decision = reached ? decisionOf(shownTurn, run.hops) : null;
+  const status = statusOf({ busy, playing: live.playing, decision });
   const brand = cast?.castBrand ? visible(cast.castBrand) : null;
 
   return (
@@ -178,9 +239,9 @@ export default function AgentPage({ lab }) {
       <AgentRunLayout
         agent={<AgentColumn
           agent={{ initials: "DA", name: "Demo agent", actingFor: brand ? `${visible(cast.castApp || "the LLM key")} · ${brand}` : "this lab" }}
-          now={nowOf(live)}
+          now={labNow(live, decision, shownTurn, run.hops)}
           status={status}
-          starter={{ title: brand ? `Ask me about Model Armor on ${brand}'s LLM key` : "Ask me about Model Armor on the LLM key", blurb: "Type what you want in your own words, or pick a prompt below. I can explain Model Armor, change the key's inspector, authority, failure mode or timeout, run any of the eleven scenarios or your own prompt, and reset this workspace. The lab validates and runs each step; the evidence on the right shows every call." }}
+          starter={{ title: brand ? `Ask me about Model Armor on ${brand}'s LLM key` : "Ask me about Model Armor on the LLM key", blurb: "Type what you want in your own words, or pick a prompt below. I can explain Model Armor, change the key's inspector, authority, failure mode or timeout, run any of the eleven scenarios or your own prompt, and reset this workspace. The lab validates and runs each step; the evidence shows every call." }}
           turns={turnsForColumn}
           scrollKey={last?.id}
           chips={{ label: "Try one", items: SUGGESTIONS.map((s) => ({ id: s.id, text: s.label, onPick: () => ask(s.prompt) })) }}
@@ -188,7 +249,7 @@ export default function AgentPage({ lab }) {
           composer={{ kind: "chat", onSubmit: ask, running: busy || lab.busy, maxLength: 2000, placeholder: "Try: run the injection scenario", history: turns.map((t) => t.you) }} />}
         evidence={<EvidenceColumn
           hops={run.hops} shown={live.shown} started={live.revealed > 0} selected={selected} onSelect={setSelected} onCloseDetail={() => setSelected(null)}
-          working={live.playing} JsonView={Json} onReplay={live.replay} saveTurns={turns.slice(-1).map((t) => ({ you: t.you, text: t.answer?.assistantText || t.answer?.message || null }))}
+          working={live.playing} JsonView={Json} onReplay={live.replay} saveTurns={saveTurnsOf(turns, run.key)}
           decision={decision} runKey={run.key} real={real} views={VIEWS} starterCast={CAST}>
           {answered && <TurnDetail key={answered.id} turn={answered} newest={answered === last} onOpen={openResult} />}
         </EvidenceColumn>} />

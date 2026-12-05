@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { fireEvent, within } from '@testing-library/react';
 import { screen, text, useLabHarness, waitFor } from './util.jsx';
-import { jsonResponse } from './harness.js';
+import { jsonResponse, startLab } from './harness.js';
+import { decisionOf, labNow, saveTurnsOf, statusOf } from '../pages/AgentPage.jsx';
+import { SAMPLES } from '../../../server/src/pii.js';
 
 const h = useLabHarness();
 const agentCalls = () => h.lab.calls.filter((c) => c.path === '/api/agent');
@@ -37,6 +39,7 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(within(screen.getByRole('navigation', { name: 'Lab sections' })).getByRole('link', { current: 'page' })).toHaveTextContent(/Demo agent/);
     expect(window.location.hash).not.toMatch(/inspector/);
     expect(document.body.textContent).toMatch(/Ask me about Model Armor on AirGuard Airlines's LLM key/);
+    expect(document.body.textContent, 'below 900px the evidence is above the chat, not on the right').not.toMatch(/on the right/);
     expect(screen.getByRole('button', { name: 'Block an injection' })).toBeInTheDocument();
     expect(screen.getByTestId('wtt-select')).toBeInTheDocument();
     expect(screen.getByTestId('composer-send')).toHaveTextContent('Send');
@@ -157,6 +160,71 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(within(document.body).queryByText(/Demo agent executed/)).not.toBeInTheDocument();
   });
 
+  // Review S1/S5 (PR #15): a scenario can refuse or fail one call and go on to another. The Now line, the header tag and the banner must tell the
+  // same story: the run's last gateway answer decides it, and an earlier refusal is named, not taken for where the run stopped.
+  const ANSWER = (x) => x.kind === 'gateway-answer' || x.kind === 'real-inspection';
+  const agentTurn = async (message, ws) => {
+    const r = await fetch('/api/agent', { method: 'POST', headers: { 'content-type': 'application/json', 'x-workspace': ws }, body: JSON.stringify({ message }) });
+    const body = await r.json();
+    return { id: 1, you: message, answer: body, ok: r.ok, hops: body.hops, key: 1 };
+  };
+  const doneLive = (hops) => ({ shown: hops, total: hops.length, playing: false, held: false, done: true, last: hops.at(-1) });
+
+  it('over all eleven scenarios the Now line, the header status and the banner agree, and an earlier refusal is named, not taken for the stop', async () => {
+    const lab = await startLab();
+    try {
+      const { scenarios } = await lab.json('/api/scenarios');
+      expect(scenarios).toHaveLength(11);
+      let carriedOn = 0;
+      for (const [i, s] of scenarios.entries()) {
+        const turn = await agentTurn(`Run the scenario: ${s.title}`, `agree${i}`);
+        expect(turn.ok, s.id).toBe(true);
+        const decision = decisionOf(turn, turn.hops);
+        const now = labNow(doneLive(turn.hops), decision, turn, turn.hops);
+        const status = statusOf({ busy: false, playing: false, decision });
+        expect(decision, s.id).toBeTruthy();
+        const want = { PERMIT: ['done', 'done'], DENY: ['stopped', 'refused'], ERROR: ['stopped', 'ready'] }[decision.outcome];
+        expect([now.state, status], `${s.id}: ${decision.outcome} · ${now.word} ${now.text}`).toEqual(want);
+        const answers = turn.hops.filter(ANSWER);
+        const final = answers.at(-1);
+        const earlier = answers.slice(0, -1).filter((x) => x.verdict !== 'ok');
+        if (now.state === 'stopped') {
+          // The stop is inside the run the banner reads: never before an earlier gateway answer.
+          const at = Number(/at step (\d+)/.exec(now.text)?.[1]);
+          const previous = answers.at(-2)?.n ?? 0;
+          expect(at > previous && at <= final.n, `${s.id}: ${now.text} (final answer ${final.n})`).toBe(true);
+        } else expect(now.text, s.id).toContain(`step ${final.n}`);
+        for (const x of earlier) {
+          carriedOn += 1;
+          expect(now.text, `${s.id} Now`).toContain(`step ${x.n}`);
+          expect(decision.text, `${s.id} banner`).toContain(`step ${x.n}`);
+        }
+      }
+      expect(carriedOn, 'some scenarios refuse or fail a call and go on').toBeGreaterThan(0);
+    } finally { await lab.stop(); }
+  });
+
+  it('a request that ends in an error never shows Refused in the header (review S5)', () => {
+    for (const outcome of ['ERROR', 'DENY', 'PERMIT']) expect(statusOf({ busy: false, playing: false, decision: { outcome, text: '' } })).toBe({ ERROR: 'ready', DENY: 'refused', PERMIT: 'done' }[outcome]);
+    expect(statusOf({ busy: false, playing: false, decision: null })).toBe('ready');
+    expect(statusOf({ busy: true, playing: false, decision: { outcome: 'ERROR' } })).toBe('running');
+  });
+
+  it('on the page: a scenario that refuses then answers reads Done and ALLOWED; one that only fails reads Stopped, Ready and ERROR, never Refused', async () => {
+    const user = await h.mount({ page: 'agent' });
+    await screen.findByTestId('prompt-scenario-inspector-unreachable-closed-vs-open');
+    await send(user, 'Run the scenario: Inspector unreachable: fail closed blocks, fail open lets the call through');
+    await waitFor(() => expect(screen.getByTestId('verdict-banner')).toHaveTextContent(/ALLOWED/));
+    await waitFor(() => expect(screen.getByTestId('now-line')).toHaveAttribute('data-state', 'done'));
+    expect(screen.getByTestId('agent-status')).toHaveTextContent('Done');
+    expect(screen.getByTestId('verdict-banner')).toHaveTextContent(/Earlier in this run/);
+    await send(user, 'Run the scenario: Malformed findings are a named error, never a pass');
+    await waitFor(() => expect(screen.getByTestId('now-line')).toHaveAttribute('data-state', 'stopped'));
+    await waitFor(() => expect(screen.getByTestId('verdict-banner')).toHaveTextContent(/ERROR/));
+    expect(screen.getByTestId('agent-status')).toHaveTextContent('Ready');
+    expect(screen.getByTestId('agent-status')).not.toHaveTextContent('Refused');
+  });
+
   it('in Real with the agent lane not configured, a sent request says plainly that nothing ran and draws no model call (review B1)', async () => {
     const user = await h.mount({ page: 'agent', env: { PMA_LLM_GATEWAY_URL: 'https://gateway.example', PMA_LLM_MODEL: 'lab-model', PMA_LLM_VIRTUAL_KEY: 'never-render-this-agent-key', PMA_LLM_INSPECTOR_PATH: '/inspect' } });
     await screen.findByTestId('agent-unavailable');
@@ -164,6 +232,22 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(lastReply()).toMatch(/Nothing ran/);
     await waitFor(() => expect(screen.getByTestId('now-line')).toHaveAttribute('data-state', 'stopped'));
     expect(document.body.textContent).not.toMatch(/Ask the agent model/);
+    expect(screen.getByTestId('agent-status')).not.toHaveTextContent('Refused');
     expect(document.body.textContent).not.toContain('never-render-this-agent-key');
   });
+
+  it('the saved run file carries your request masked, as step 1 shows it, for the run on screen only (review nit)', async () => {
+    const lab = await startLab();
+    try {
+      const card = SAMPLES.card.valid();
+      const ran = await agentTurn(`Run this prompt: my card is ${card}`, 'save1');
+      const turns = [ran, { id: 2, you: `what about ${card}`, question: true, hops: [], key: null, ok: false, answer: { error: 'ambiguous_request' } }];
+      const saved = saveTurnsOf(turns, 1);
+      expect(saved).toHaveLength(1);
+      expect(saved[0].you).toBe(ran.hops[0].request.body.message);
+      expect(JSON.stringify(saved)).not.toContain(card);
+      expect(JSON.stringify(saved)).not.toContain(card.replace(/ /g, ''));
+    } finally { await lab.stop(); }
+  });
 });
+
