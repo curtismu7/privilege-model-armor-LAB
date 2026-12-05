@@ -392,3 +392,25 @@ test('MOCK AGENT: the inspector state can be named as "the inspector" (the All p
   assert.deepEqual(parseMockRequest('Make it healthy').toolCalls, [{ tool: 'configure_key', arguments: { inspectorState: 'healthy' } }]);
   assert.throws(() => parseMockRequest('Make the inspector sleepy'), /supported key setting/);
 });
+
+test('MOCK AGENT API: the reply says in plain words what was done, never a tool identifier', async () => {
+  const lab = await startLab();
+  try {
+    const { SCENARIOS } = await import('../src/scenarios.js');
+    const title = SCENARIOS.find((s) => s.id === 'injection-blocked-when-enforcing').title;
+    let r = await lab.send('POST', '/api/agent', { message: 'Run the injection scenario' });
+    assert.equal(r.status, 200);
+    assert.ok(r.json.assistantText.includes(title), r.json.assistantText);
+    assert.match(r.json.assistantText, /expects/);
+    r = await lab.send('POST', '/api/agent', { message: 'Make Model Armor advisory' });
+    assert.match(r.json.assistantText, /changed the LLM key.*advisory/i);
+    r = await lab.send('POST', '/api/agent', { message: 'Reset this demo' });
+    assert.match(r.json.assistantText, /reset this workspace/i);
+    r = await lab.send('POST', '/api/agent', { message: 'Run this prompt: Summarise our refund policy in two sentences.' });
+    assert.match(r.json.assistantText, /ran your prompt/i);
+    r = await lab.send('POST', '/api/agent', { message: 'Make Model Armor enforcing, then explain how Model Armor findings differ from key policy' });
+    assert.match(r.json.assistantText, /changed the LLM key/i);
+    assert.match(r.json.assistantText, /Model Armor.*findings.*key.*decides/i, 'an explanation is still given whole');
+    for (const t of [r.json.assistantText]) assert.doesNotMatch(t, /\b[a-z]+_[a-z]+\b/, 'no snake_case tool names');
+  } finally { await lab.close(); }
+});

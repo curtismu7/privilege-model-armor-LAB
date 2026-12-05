@@ -34,7 +34,7 @@ import { exchangesFor } from './runTrace.js';
 import { RunObsError } from './runObservability.js';
 import { WorkspaceError, createWorkspaces, workspaceFrom } from './workspaces.js';
 import { REAL_LIMITS, createRealLanes, validateRealPrompt, validateRealTurns } from './realLanes.js';
-import { MODEL_ARMOR_EXPLANATION, parseMockRequest, validateAgentMessage, validateToolCalls } from './chatAgent.js';
+import { MODEL_ARMOR_EXPLANATION, describeActions, parseMockRequest, validateAgentMessage, validateToolCalls } from './chatAgent.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { version } = JSON.parse(fs.readFileSync(path.join(HERE, '../package.json'), 'utf8'));
@@ -208,8 +208,7 @@ export function createApp({
           actions.push({ tool, ok: !out.error, outcome: out.outcome || (out.error ? 'error' : 'response'), runId, run: out, trace, source: source === 'real' ? 'real' : 'mock' }); destination = '#inspector';
         }
       }
-      const succeeded = actions.filter((a) => a.ok).map((a) => a.tool).join(', ');
-      answer(200, reply({ assistantText: proposal.assistantText || (proposal.toolCalls.some((c) => c.tool === 'explain') ? MODEL_ARMOR_EXPLANATION : `Demo agent executed: ${succeeded}.`) }));
+      answer(200, reply({ assistantText: proposal.assistantText || describeActions(actions) }));
     } catch (e) {
       if (actions.length) return answer(e.status || 500, reply({ error: e.code || 'internal_error', message: e instanceof LabError || e instanceof WorkspaceError ? `${e.message} Actions already completed are listed; later actions were not run.` : 'Something went wrong in the lab. Actions already completed are listed; later actions were not run.', stoppedAfter: actions.length }));
       if (e instanceof LabError) return answer(e.status, reply({ error: e.code, message: e.message, ...(e.observed ? { observed: e.observed } : {}) }));

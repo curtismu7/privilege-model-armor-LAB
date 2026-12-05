@@ -26,6 +26,28 @@ const TITLED = [...SCENARIOS].sort((a, b) => b.title.length - a.title.length);
 const TITLE_SCENARIO = new RegExp(`(?:run|show)\\s+the\\s+scenario:?\\s+(${TITLED.map((s) => escape(s.title.toLowerCase())).join('|')})(?=$|[.!?]?(?:\\s*[,;]|\\s+(?:then|and)\\s)|[.!?]$)`, 'i');
 const scenarioByTitle = new Map(SCENARIOS.map((s) => [s.title.toLowerCase(), s.id]));
 
+// The Mock agent's reply in plain words, built only from the actions the server performed (a Real route may supply its own text).
+// An explanation is given whole, after what was done.
+export function describeActions(actions = []) {
+  const said = [];
+  for (const a of actions) {
+    if (!a.ok) continue;
+    if (a.tool === 'configure_key') {
+      const k = a.key || {};
+      said.push(`I changed the LLM key: inspector ${k.inspector || 'none'}, authority ${k.authority}, fail ${k.failMode}, timeout ${k.timeoutMs} ms${k.inspectorState ? `, inspector ${k.inspectorState}` : ''}.`);
+    } else if (a.tool === 'run_scenario') {
+      const title = findScenario(a.scenarioId)?.title || a.scenarioId;
+      said.push(`I ran the scenario “${title}”: ${a.outcome === 'expected result' ? 'the result is what the scenario expects' : 'the result is NOT what the scenario expects'}. The steps are on the right.`);
+    } else if (a.tool === 'run_prompt') {
+      said.push(`I ran your prompt on the key (result: ${a.outcome}). The steps are on the right.`);
+    } else if (a.tool === 'reset_demo') {
+      said.push(`I reset this workspace: ${a.cleared} earlier run and log entr${a.cleared === 1 ? 'y' : 'ies'} cleared.`);
+    }
+  }
+  if (actions.some((a) => a.tool === 'explain' && a.ok)) said.push(MODEL_ARMOR_EXPLANATION);
+  return said.join(' ') || 'Nothing was done.';
+}
+
 export function validateAgentMessage(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 1 || typeof body.message !== 'string' || !body.message.trim()) throw invalidRequest('send exactly { "message": "..." }');
   if (body.message.length > MAX_AGENT_MESSAGE) throw invalidRequest(`an agent message is at most ${MAX_AGENT_MESSAGE} characters`);
