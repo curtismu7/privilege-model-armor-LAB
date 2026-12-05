@@ -3,7 +3,7 @@
 import { LabError, invalidRequest } from './errors.js';
 import { INSPECTOR_IDS } from './inspectors.js';
 import { AUTHORITIES, FAIL_MODES } from './keyInspector.js';
-import { findScenario, scenarioIds } from './scenarios.js';
+import { findScenario, scenarioIds, SCENARIOS } from './scenarios.js';
 import { validateKeyPatch } from './keyInspector.js';
 import { validatePrompt } from './guardPath.js';
 import { safeShow } from './guardPath.js';
@@ -20,6 +20,11 @@ const scenarioId = {
   'fail-open': 'inspector-unreachable-closed-vs-open', 'fail-closed': 'inspector-unreachable-closed-vs-open', timeout: 'slow-inspector-times-out',
 };
 const EXACT_SCENARIO = scenarioIds().join('|');
+// A scenario named by its whole title, as the All prompts list sends it ("Run the scenario: <title>"). Longest title first; it must end the action.
+const escape = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const TITLED = [...SCENARIOS].sort((a, b) => b.title.length - a.title.length);
+const TITLE_SCENARIO = new RegExp(`(?:run|show)\\s+the\\s+scenario:?\\s+(${TITLED.map((s) => escape(s.title.toLowerCase())).join('|')})(?=$|[.!?]?(?:\\s*[,;]|\\s+(?:then|and)\\s)|[.!?]$)`, 'i');
+const scenarioByTitle = new Map(SCENARIOS.map((s) => [s.title.toLowerCase(), s.id]));
 
 export function validateAgentMessage(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 1 || typeof body.message !== 'string' || !body.message.trim()) throw invalidRequest('send exactly { "message": "..." }');
@@ -38,8 +43,8 @@ function parseConfiguration(body) {
     [/(?:the\s+)?inspector(?:\s+to)?\s+(azure|bedrock)\b/i, (m) => assign('inspector', m[1] === 'azure' ? 'azure-content-safety' : 'bedrock-guardrails')],
     [/(?:the\s+)?(?:advisory|enforcing)\b/i, (m) => assign('authority', m[0].replace(/^the\s+/i, ''))],
     [/fail[ -]?(open|closed)\b/i, (m) => assign('failMode', m[1])],
-    [/(?:healthy inspector|inspector(?:\s+to)?\s+healthy)\b/i, () => assign('inspectorState', 'healthy')],
-    [/(?:(?:it|inspector)(?:\s+to)?\s+)?unreachable\b/i, () => assign('inspectorState', 'unreachable')],
+    [/(?:healthy inspector|(?:it|(?:the\s+)?inspector)(?:\s+to)?\s+healthy)\b/i, () => assign('inspectorState', 'healthy')],
+    [/(?:(?:it|(?:the\s+)?inspector)(?:\s+to)?\s+)?unreachable\b/i, () => assign('inspectorState', 'unreachable')],
     [/(?:timeout(?:\s+to)?\s+)?(\d{2,5})\s*(?:ms|milliseconds?)\b/i, (m) => assign('timeoutMs', Number(m[1]))],
   ];
   while (rest) {
@@ -93,6 +98,8 @@ export function parseMockRequest(message) {
       calls.push(parseConfiguration(rest.slice(configuration[0].length, cursor).trim()));
       rest = rest.slice(cursor); finish(); continue;
     }
+    const titled = take(TITLE_SCENARIO);
+    if (titled) { const id = scenarioByTitle.get(titled[1].toLowerCase()); runs.push(id); calls.push(call('run_scenario', { scenarioId: id })); finish(); continue; }
     const exact = take(new RegExp(`(?:run|show)\\s+(?:the\\s+)?(${EXACT_SCENARIO})\\b`, 'i'));
     const alias = take(/(?:run|show)\s+(?:the\s+)?(clean|injection|advisory|fail[ -]open|fail[ -]closed|timeout)\s+(?:scenarios?|pairs?)\b/i);
     if (exact || alias) {

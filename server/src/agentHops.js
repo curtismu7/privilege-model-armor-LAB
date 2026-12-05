@@ -3,6 +3,8 @@
 // (runTrace.js). Nothing is invented: an in-process tool step says it made no HTTP call, and a Real step whose request the lab does not keep says so.
 // Titles are plain English; the method, URL and tool name stay on the call line (request). Texts are the ones the runs already masked.
 import { exchangesFor } from './runTrace.js';
+import { MAX_AGENT_MESSAGE } from './chatAgent.js';
+import { safeShow } from './guardPath.js';
 
 const CALL_TITLE = { 'inspect-prompt': 'Inspect the prompt', 'inspect-response': 'Inspect the response', model: 'Call the model' };
 const CALL_KIND = { 'inspect-prompt': 'inspect-prompt', 'inspect-response': 'inspect-response', model: 'model-call' };
@@ -54,7 +56,7 @@ export function agentHops({ message, status, body = {} }) {
   const push = (h) => { const hop = { n: hops.length + 1, ...h, mock: h.source === 'mock' }; hops.push(hop); return hop; };
   const real = body.source === 'real';
   const lang = real ? 'real' : 'mock';
-  push({ kind: 'agent-request', title: 'Send your request to the demo agent', from: 'page', to: 'agent', verdict: 'ok', source: lang, request: { method: 'POST', url: '/api/agent', headers: { 'content-type': 'application/json' }, body: { message: typeof message === 'string' ? message : '' } } });
+  push({ kind: 'agent-request', title: 'Send your request to the demo agent', from: 'page', to: 'agent', verdict: 'ok', source: lang, request: { method: 'POST', url: '/api/agent', headers: { 'content-type': 'application/json' }, body: { message: typeof message === 'string' ? safeShow(message, MAX_AGENT_MESSAGE) : '' } } });
   if (real) {
     push({ kind: 'agent-model', title: 'Ask the agent model which tools to use', from: 'agent', to: 'llm', verdict: body.error && !(body.actions || []).length ? 'error' : 'ok', source: 'real',
       request: { text: `No recorded request line: the lab does not keep a copy of the request it sent to the configured agent route (${body.languageSource || 'agent protocol'}).` },

@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { agentHops } from '../src/agentHops.js';
-import { startLab } from './helpers.js';
+import { startLab, card } from './helpers.js';
 import { scenarioIds } from '../src/scenarios.js';
 
 const PAIR = 'advisory-logs-then-enforcing-blocks';
@@ -121,4 +121,18 @@ test('AGENT HOPS: a Real turn is labelled real, keeps Mock scenarios mock, and s
   checkShape(failed);
   assert.equal(failed.find((h) => h.kind === 'real-inspection').verdict, 'error');
   assert.equal(failed.at(-1).verdict, 'error');
+});
+
+test('AGENT HOPS: the card sample never comes back whole in any hop, including the request you sent and a question back', async () => {
+  const lab = await startLab();
+  try {
+    for (const message of [`Run this prompt: my card is ${card()}`, `what about ${card()}`]) {
+      const r = await lab.send('POST', '/api/agent', { message });
+      const t = JSON.stringify(r.json.hops || []);
+      assert.equal(t.includes(card()), false, message);
+      assert.equal(t.includes(card().replace(/ /g, '')), false, message);
+    }
+    const ran = await lab.send('POST', '/api/agent', { message: `Run this prompt: my card is ${card()}` });
+    assert.ok(ran.json.hops[0].request.body.message.startsWith('Run this prompt: my card is'), 'the request is shown, masked');
+  } finally { await lab.close(); }
 });

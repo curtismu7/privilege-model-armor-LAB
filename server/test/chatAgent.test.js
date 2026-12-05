@@ -370,3 +370,25 @@ test('REAL AGENT: unavailable, bad tool, malformed response and HTTP failure are
     } finally { await lab.close(); await f.close(); }
   }
 });
+
+test('MOCK AGENT: every scenario can be asked for in plain words by its title (the All prompts list), alone or in a sequence', async () => {
+  const { SCENARIOS } = await import('../src/scenarios.js');
+  for (const s of SCENARIOS) {
+    assert.deepEqual(parseMockRequest(`Run the scenario: ${s.title}`).toolCalls, [{ tool: 'run_scenario', arguments: { scenarioId: s.id } }], s.title);
+    assert.deepEqual(parseMockRequest(`show the scenario ${s.title.toLowerCase()}`).toolCalls, [{ tool: 'run_scenario', arguments: { scenarioId: s.id } }], s.title);
+  }
+  assert.deepEqual(parseMockRequest(`Make Model Armor advisory, then run the scenario: ${SCENARIOS[0].title}`).toolCalls, [
+    { tool: 'configure_key', arguments: { inspector: 'model-armor', authority: 'advisory' } },
+    { tool: 'run_scenario', arguments: { scenarioId: SCENARIOS[0].id } },
+  ]);
+  // A title is matched whole: a partial or extended title is not a scenario.
+  assert.throws(() => parseMockRequest('Run the scenario: A clean prompt'), /known scenario/);
+  assert.throws(() => parseMockRequest(`Run the scenario: ${SCENARIOS[0].title} twice`), /./);
+});
+
+test('MOCK AGENT: the inspector state can be named as "the inspector" (the All prompts list), and only unreachable or healthy', () => {
+  assert.deepEqual(parseMockRequest('Make the inspector unreachable').toolCalls, [{ tool: 'configure_key', arguments: { inspectorState: 'unreachable' } }]);
+  assert.deepEqual(parseMockRequest('Make the inspector healthy').toolCalls, [{ tool: 'configure_key', arguments: { inspectorState: 'healthy' } }]);
+  assert.deepEqual(parseMockRequest('Make it healthy').toolCalls, [{ tool: 'configure_key', arguments: { inspectorState: 'healthy' } }]);
+  assert.throws(() => parseMockRequest('Make the inspector sleepy'), /supported key setting/);
+});
