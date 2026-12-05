@@ -123,5 +123,5 @@ export function eventsForReal(result, { baseMs }) {
 // Where a run leaves logs and where they could stream (rule 27: the README says the same). The lab reads no log and claims no product logged anything.
 export const STREAMS = Object.freeze([
   { product: 'This lab (stdout)', lives: 'one line per decision on the lab\'s standard output (docker logs)', streams: 'a collector could ship it to a log index; this lab does not' },
-  { product: 'The Privilege gateway', lives: 'product logs are not read in either Mock or Real; this lab displays only received wire responses', streams: 'the Privilege SIEM export; whether the product logs an inspector\'s finding, and how, is UNVERIFIED' },
+  { product: 'The AI Gateway (PingOne Privilege)', lives: 'product logs are not read in either Mock or Real; this lab displays only received wire responses', streams: 'the Privilege SIEM export; whether the product logs an inspector\'s finding, and how, is UNVERIFIED' },
 ]);

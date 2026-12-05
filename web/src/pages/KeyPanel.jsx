@@ -67,7 +67,7 @@ export default function KeyPanel({ view, info, draft, setDraft, onSave, saving, 
       </label>
 
       <div className="controls">
-        <button type="button" className="primary" onClick={onSave} disabled={saving || problems.length > 0} data-testid="key-save">Apply to the key</button>
+        <button type="button" onClick={onSave} disabled={saving || problems.length > 0} data-testid="key-save">Apply to the key</button>
         {dirty ? <Chip state="warn" testId="key-dirty">unsaved changes</Chip> : <Chip state="ok" testId="key-saved">saved</Chip>}
       </div>
       {problems.map((m) => <p key={m} className="field-error" role="alert" data-testid="key-problem">{m}</p>)}
