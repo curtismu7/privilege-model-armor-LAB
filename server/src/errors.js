@@ -1,7 +1,8 @@
 // Named errors. The API maps `status` to the HTTP status and answers { error: code, message }.
 export class LabError extends Error {
-  constructor(code, message, status = 400) {
+  constructor(code, message, status = 400, { observed } = {}) {
     super(message);
+    if (observed) this.observed = observed;
     this.name = 'LabError';
     this.code = code;
     this.status = status;

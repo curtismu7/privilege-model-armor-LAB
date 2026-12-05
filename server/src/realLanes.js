@@ -1,6 +1,8 @@
 // Real owner-configured lanes beside the unchanged deterministic mock engines.
 // All network settings are read once into closures. Returned objects never contain a credential.
-import { INSPECTOR_PROTOCOL, LIVE_PROTOCOL, REAL_LIMITS, boundedJson, readLaneSettings, requestInspector, scrubFactory } from './realTransport.js';
+import { INSPECTOR_PROTOCOL, LIVE_PROTOCOL, REAL_LIMITS, boundedJson, parseGatewayUrl, readLaneSettings, requestInspector, requestJson, scrubFactory } from './realTransport.js';
+import { readAgentSettings, validateToolCalls } from './chatAgent.js';
+import { LabError } from './errors.js';
 import { LiveWireError, openWebSocket } from './realWebSocket.js';
 import { invalidRequest } from './errors.js';
 import { safeShow } from './guardPath.js';
@@ -36,13 +38,14 @@ function safeUsage(value, scrub) {
 
 export function createRealLanes({ env = {}, now = Date.now, log = () => {}, testOverride = null } = {}) {
   const test = testOverride && typeof testOverride === 'object' ? testOverride : {};
-  const settings = readLaneSettings(env, { allowLoopback: test.allowLoopback === true });
+  const settings = { ...readLaneSettings(env, { allowLoopback: test.allowLoopback === true }), agent: readAgentSettings(env, { allowLoopback: test.allowLoopback === true, parseUrl: parseGatewayUrl }) };
   const inspectorTimeout = Number.isInteger(test.inspectorTimeoutMs) && test.inspectorTimeoutMs >= 1 && test.inspectorTimeoutMs <= REAL_LIMITS.inspectorTimeoutMs ? test.inspectorTimeoutMs : REAL_LIMITS.inspectorTimeoutMs;
   const liveTimeout = Number.isInteger(test.liveTimeoutMs) && test.liveTimeoutMs >= 1 && test.liveTimeoutMs <= REAL_LIMITS.liveTimeoutMs ? test.liveTimeoutMs : REAL_LIMITS.liveTimeoutMs;
+  const agentTimeout = Number.isInteger(test.agentTimeoutMs) && test.agentTimeoutMs >= 1 && test.agentTimeoutMs <= REAL_LIMITS.inspectorTimeoutMs ? test.agentTimeoutMs : REAL_LIMITS.inspectorTimeoutMs;
   const scrub = scrubFactory(settings.inspector.secret, settings.gemini.secret);
-  let current = settings.inspector.available || settings.gemini.available ? 'real' : 'mock';
+  let current = settings.inspector.available || settings.gemini.available || settings.agent.available ? 'real' : 'mock';
   let revision = 0;
-  let inspectorBusy = false; let liveActive = 0;
+  let inspectorBusy = false; let liveActive = 0; let agentActive = 0;
   const loopbackInspector = test.allowLoopback === true && settings.inspector.url?.startsWith('http:');
   const loopbackLive = test.allowLoopback === true && settings.gemini.url?.startsWith('ws:');
   // Receiver byte/event caps stay fixed; tests declare an oversized wire frame instead.
@@ -54,7 +57,7 @@ export function createRealLanes({ env = {}, now = Date.now, log = () => {}, test
       if (source === 'mock') { current = source; revision += 1; return { ok: true, source, revision }; }
       if (source === 'live') return { ok: false, status: 409, error: 'real_not_available', message: 'Select "real" for the configured gateway lanes. There is no separate "live" source.' };
       if (source !== 'real') return { ok: false, status: 400, error: 'bad_source', message: 'source must be "mock" or "real"' };
-      if (!settings.inspector.available && !settings.gemini.available) return { ok: false, status: 409, error: 'real_not_available', message: `Inspector: ${settings.inspector.reason} Gemini: ${settings.gemini.reason}` };
+      if (!settings.inspector.available && !settings.gemini.available && !settings.agent.available) return { ok: false, status: 409, error: 'real_not_available', message: `Inspector: ${settings.inspector.reason} Gemini: ${settings.gemini.reason} Demo agent: ${settings.agent.reason}` };
       current = source; revision += 1; return { ok: true, source, revision, realAvailable: true };
     },
   };
@@ -138,13 +141,30 @@ export function createRealLanes({ env = {}, now = Date.now, log = () => {}, test
     }
   }
 
+  async function agent(message, context) {
+    if (current !== 'real' || !settings.agent.available) throw Object.assign(new Error(current === 'real' ? settings.agent.reason : 'Demo agent Real is not active. Select Real first.'), { code: 'agent_not_available', status: 409 });
+    // /api/agent already serializes one workspace; independent tabs must not share a global provider lock.
+    agentActive += 1;
+    const observed = [];
+    try {
+      const r = await requestJson({ settings: settings.agent, body: { protocol: settings.agent.protocol, model: settings.agent.model, message, context }, loopback: settings.agent.loopbackTest === true, lookup: test.lookup, timeoutMs: agentTimeout, onChunk: (chunk) => observed.push(chunk) });
+      if (r.error || r.status < 200 || r.status >= 300) throw new LabError('agent_provider_error', `The Real agent route did not provide a usable response (${r.error?.code || `HTTP ${r.status}`}). No Mock response was substituted.`, 502, { observed: { status: r.status, bytes: Buffer.byteLength(Buffer.concat(observed)), text: safeShow(scrubFactory(settings.agent.secret)(Buffer.concat(observed).toString('utf8'), 4000), 4000) } });
+      return validateToolCalls(r.body, scrubFactory(settings.agent.secret));
+    } catch (e) {
+      if (e instanceof LabError) throw e;
+      if (e.code && e.status) throw e;
+      throw new LabError('agent_provider_error', 'The Real agent route failed. No Mock response was substituted.', 502);
+    } finally { agentActive -= 1; }
+  }
+
   return {
     mode,
-    available: () => settings.inspector.available || settings.gemini.available,
-    reason: () => settings.inspector.available || settings.gemini.available ? null : `Inspector: ${settings.inspector.reason} Gemini: ${settings.gemini.reason}`,
-    status: () => ({ inspector: laneView(settings.inspector, 'inspector'), gemini: laneView(settings.gemini, 'gemini'), liveActive }),
-    allowedHosts: () => current === 'real' ? [...new Set([settings.inspector, settings.gemini].filter((l) => l.available && !l.loopbackTest).map((l) => l.host))] : [],
+    available: () => settings.inspector.available || settings.gemini.available || settings.agent.available,
+    reason: () => settings.inspector.available || settings.gemini.available || settings.agent.available ? null : `Inspector: ${settings.inspector.reason} Gemini: ${settings.gemini.reason} Demo agent: ${settings.agent.reason}`,
+    status: () => ({ inspector: laneView(settings.inspector, 'inspector'), gemini: laneView(settings.gemini, 'gemini'), agent: { available: settings.agent.available, reason: settings.agent.reason, active: current === 'real' && settings.agent.available, busy: agentActive > 0, via: settings.agent.available ? scrubFactory(settings.agent.secret)(settings.agent.url, 300) : null, model: settings.agent.model, protocol: settings.agent.protocol, limits: { maxMessageChars: 2000, maxToolCalls: 4, timeoutMs: agentTimeout } }, liveActive }),
+    allowedHosts: () => current === 'real' ? [...new Set([settings.inspector, settings.gemini, settings.agent].filter((l) => l.available && !l.loopbackTest).map((l) => l.host))] : [],
     inspect,
+    agent,
     live,
     snippets() {
       const g = settings.gemini;

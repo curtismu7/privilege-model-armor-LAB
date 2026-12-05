@@ -52,6 +52,8 @@ try {
     report(run.status === 200 && run.json.outcome === 'blocked' && run.json.refusal?.origin === 'gateway' ? 'pass' : 'fail', 'http-run', 'an injection is blocked by the gateway on the live key');
     const big = await post('/api/run', { prompt: 'x'.repeat(20001) });
     report(big.status === 413 && big.json.error === 'prompt_too_large' ? 'pass' : 'fail', 'http-oversized-prompt', 'an oversized prompt is refused before any inspection');
+    const agent = await post('/api/agent', { message: 'Make Model Armor advisory, run the clean scenario, then explain how Model Armor findings differ from key policy' });
+    report(agent.status === 200 && agent.json.actions?.length === 3 && /Model Armor.*findings.*key.*decides/i.test(agent.json.assistantText || '') ? 'pass' : 'fail', 'http-agent', 'validated key change, scenario, explanation and actual run ID through the agent API');
     const reset = await post('/api/reset');
     report(reset.json.reset === 'ok' ? 'pass' : 'fail', 'http-reset', `cleared ${reset.json.cleared} runs`);
   } finally { await new Promise((res) => server.close(res)); }

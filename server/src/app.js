@@ -33,6 +33,7 @@ import { exchangesFor } from './runTrace.js';
 import { RunObsError } from './runObservability.js';
 import { WorkspaceError, createWorkspaces, workspaceFrom } from './workspaces.js';
 import { REAL_LIMITS, createRealLanes, validateRealPrompt, validateRealTurns } from './realLanes.js';
+import { MODEL_ARMOR_EXPLANATION, parseMockRequest, validateAgentMessage, validateToolCalls } from './chatAgent.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { version } = JSON.parse(fs.readFileSync(path.join(HERE, '../package.json'), 'utf8'));
@@ -136,6 +137,83 @@ export function createApp({
 
   app.get('/api/scenarios', (_req, res) => res.json({ banner: BANNER, scenarios: describeScenarios() }));
 
+  const scenarioWithTraces = (out) => ({ ...out, steps: out.steps.map((s) => (s.run ? { ...s, trace: { exchanges: exchangesFor(s.run) } } : s)) });
+
+  // The language layer proposes a small tool sequence. Every call uses the same validators and fresh-lab / workspace boundaries as its original endpoint.
+  const agentBusy = new Set();
+  app.post('/api/agent', async (req, res, next) => {
+    let busyId = null; let id = null; let source = null;
+    const actions = []; let runId = null; let evidenceSource = null; let destination = '#agent';
+    const reply = (extra = {}) => ({ source, languageSource: source === 'real' ? gateway.status().agent.protocol : 'deterministic-parser', actions, runId, evidenceSource, destination, explanation: MODEL_ARMOR_EXPLANATION, ...extra });
+    try {
+      const message = validateAgentMessage(req.body);
+      id = workspaceFrom(req); // all validation precedes lookup: bad text or provider output cannot allocate or evict a workspace
+      source = gateway.mode.get();
+      const revision = gateway.mode.revision();
+      const initialWorkspace = workspaces.peek(id) || null;
+      if (agentBusy.has(id)) throw new LabError('busy', 'Another demo-agent request is running in this workspace.', 429);
+      agentBusy.add(id); busyId = id;
+      if (source === 'real' && !gateway.status().agent.available) throw new LabError('agent_not_available', gateway.status().agent.reason, 409);
+      // Provider proposals are validated wholly, before tools or workspace allocation, including the Real prompt bound and known scenarios.
+      const proposal = source === 'real'
+        ? await gateway.agent(message, { availableTools: ['explain', 'run_scenario', 'configure_key', 'run_prompt', 'reset_demo'], scenarios: SCENARIOS.map((s) => ({ id: s.id, title: s.title })), inspectors: describeInspectors().map((i) => i.id), note: 'Use tools to operate the lab. The lab validates every action. Scenarios and teaching-key controls remain simulated; a run_prompt is Real only if the independent inspector lane answers.' })
+        : validateToolCalls(parseMockRequest(message), (s) => s, 'mock');
+      if (gateway.mode.revision() !== revision) throw new LabError('mode_changed', 'The mode changed while the agent prepared its response. No actions were executed.', 409);
+      // Pin an already established Real workspace from request start, without creating one for provider validation.
+      let ws = source === 'real' && proposal.toolCalls.some((c) => c.tool !== 'reset_demo') ? initialWorkspace : null;
+      const original = () => { if (workspaces.peek(id) !== ws) throw new LabError('workspace_reset', 'This workspace was reset or forgotten while the agent ran. No later action or evidence was added.', 409); };
+      for (const { tool, arguments: args } of proposal.toolCalls) {
+        if (source === 'real' && gateway.mode.revision() !== revision) throw new LabError('mode_changed', 'The mode changed while the agent ran. The proposal was not completed.', 409);
+        if (ws) original();
+        if (tool === 'explain') { actions.push({ tool, ok: true, explanation: MODEL_ARMOR_EXPLANATION }); if (destination === '#agent') destination = '#inspector'; continue; }
+        if (tool === 'reset_demo') {
+          const existing = workspaces.peek(id); const cleared = existing ? existing.lab.runs.length + existing.lab.gatewayLog.length : 0;
+          if (existing) workspaces.reset(id); ws = null;
+          actions.push({ tool, ok: true, cleared }); destination = '#inspector'; runId = null; evidenceSource = null; continue;
+        }
+        if (!ws) ws = wsOf(req, res);
+        if (tool === 'configure_key') {
+          const patch = validateKeyPatch(args); const { replaced, view } = ws.lab.keyInspector.configure(patch);
+          actions.push({ tool, ok: true, replaced, key: view, source: 'mock' }); destination = '#inspector';
+        } else if (tool === 'run_scenario') {
+          const out = runScenario(args.scenarioId); const runs = out.steps.filter((s) => s.run).map((s) => ({ run: s.run, label: s.label }));
+          runId = recordRun(ws, { kind: 'scenario', scenarioId: out.id, runs }); evidenceSource = 'mock'; destination = `#inspector/${args.scenarioId}`;
+          actions.push({ tool, ok: true, scenarioId: args.scenarioId, runId, outcome: out.ok ? 'expected result' : 'expectation failed', source: 'mock', scenario: scenarioWithTraces(out) });
+        } else if (tool === 'run_prompt') {
+          let out; let trace;
+          if (source === 'real') {
+            if (!gateway.status().inspector.available) throw new LabError('inspector_not_active', gateway.status().inspector.reason, 409);
+            // Match /api/run: a busy inspector means no route request, no recorded run and no replacement of last evidence.
+            if (gateway.status().inspector.busy) throw new LabError('busy', 'Another inspector request is still running.', 429);
+            out = await gateway.inspect(args.prompt);
+            if (gateway.mode.revision() !== revision) throw new LabError('mode_changed', 'The mode changed while this Real probe ran. Its result was not recorded in the other mode.', 409);
+            original();
+            runId = recordRealRun(ws, out); evidenceSource = 'real';
+            if (out.error) {
+              // A returned Real error is an attempted, retained action, not a missing tool or a later success. Stop the batch here;
+              // the same response action lets the client adopt exactly the run this server recorded, just as /api/run does.
+              actions.push({ tool, ok: false, outcome: 'error', runId, run: out, trace: null, source: 'real' });
+              // Only mapped/observed failure HTTP statuses propagate. A malformed 2xx or absent response is an agent 502;
+              // out.status stays in the retained action as the truthful upstream observation (unlike the direct route's outer 200).
+              const status = Number.isInteger(out.httpStatus) ? out.httpStatus : Number.isInteger(out.status) && out.status >= 400 && out.status <= 599 ? out.status : 502;
+              return res.status(status).json(reply({ error: out.error.code, message: `${out.error.message} Prior completed actions and this failed action are listed; later actions were not run.`, stoppedAfter: actions.length, ...(proposal.assistantText ? { assistantText: proposal.assistantText } : {}) }));
+            }
+          } else {
+            out = runGuard(ws.lab, { prompt: args.prompt }); ws.lab.record(out);
+            runId = recordRun(ws, { kind: 'live', runs: [{ run: out, label: 'agent prompt' }] }); trace = { exchanges: exchangesFor(out) }; evidenceSource = 'mock';
+          }
+          actions.push({ tool, ok: !out.error, outcome: out.outcome || (out.error ? 'error' : 'response'), runId, run: out, trace, source: source === 'real' ? 'real' : 'mock' }); destination = '#inspector';
+        }
+      }
+      const succeeded = actions.filter((a) => a.ok).map((a) => a.tool).join(', ');
+      res.json(reply({ assistantText: proposal.assistantText || (proposal.toolCalls.some((c) => c.tool === 'explain') ? MODEL_ARMOR_EXPLANATION : `Demo agent executed: ${succeeded}.`) }));
+    } catch (e) {
+      if (actions.length) return res.status(e.status || 500).json(reply({ error: e.code || 'internal_error', message: e instanceof LabError || e instanceof WorkspaceError ? `${e.message} Actions already completed are listed; later actions were not run.` : 'Something went wrong in the lab. Actions already completed are listed; later actions were not run.', stoppedAfter: actions.length }));
+      if (e instanceof LabError) return res.status(e.status).json(reply({ error: e.code, message: e.message, ...(e.observed ? { observed: e.observed } : {}) }));
+      return next(e);
+    } finally { if (busyId) agentBusy.delete(busyId); }
+  });
+
   // A scenario runs on its own fresh lab: the live key below is never touched by it.
   app.post('/api/scenario/:id', (req, res) => {
     if (!findScenario(req.params.id)) return res.status(404).json({ error: 'unknown_scenario', message: 'no such scenario' }); // before the workspace: a 404 creates nothing
@@ -143,7 +221,7 @@ export function createApp({
     const out = runScenario(req.params.id);
     const runs = out.steps.filter((s) => s.run).map((s) => ({ run: s.run, label: s.label }));
     const runId = recordRun(ws, { kind: 'scenario', scenarioId: out.id, runs });
-    res.json({ ...out, runId, steps: out.steps.map((s) => (s.run ? { ...s, trace: { exchanges: exchangesFor(s.run) } } : s)) });
+    res.json({ ...scenarioWithTraces(out), runId });
   });
 
   // The Gemini Live and Vertex AI cards: the data they draw (no run), the scripted scenarios, and one run of each on a fresh lab (never the workspace's key).

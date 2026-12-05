@@ -17,6 +17,7 @@ export const getDiagram = (name, vertical) => call("GET", `/api/diagram?name=${e
 export const getKey = () => call("GET", "/api/key");
 export const putKey = (patch) => call("PUT", "/api/key", patch);
 export const getScenarios = () => call("GET", "/api/scenarios");
+export const postAgent = (message) => call("POST", "/api/agent", { message });
 export const postRun = (prompt) => call("POST", "/api/run", { prompt });
 export const postScenario = (id) => call("POST", `/api/scenario/${encodeURIComponent(id)}`, {});
 export const getObservability = ({ runId } = {}) => call("GET", `/api/run-observability${runId ? `?runId=${encodeURIComponent(runId)}` : ""}`);

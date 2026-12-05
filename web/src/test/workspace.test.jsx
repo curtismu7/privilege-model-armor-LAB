@@ -127,6 +127,19 @@ describe("the forgotten-workspace detection (client side)", () => {
     } finally { restore(); }
   });
 
+  it("(c) an agent Reset does not mark its discarded id used; an ordinary agent run does", async () => {
+    const t = tabOf(storage(), null);
+    let r = resp(200, false); const restore = withFetch(async () => r);
+    let n = 0; t.onForgotten(() => { n += 1; });
+    try {
+      await t.fetch("/api/agent", { method: "POST" });
+      t.markUnused(); const request = t.fetch("/api/agent", { method: "POST" });
+      t.markUnused(); await request; // the client sees reset_demo in a successful agent batch, then expects its next fresh workspace
+      r = resp(200, true); await t.fetch("/api/info"); // the agent's own Reset makes this fresh answer expected
+      expect(n).toBe(0);
+    } finally { restore(); }
+  });
+
   it("(e) a refusal (400) that carries the header is still seen", async () => {
     const t = tabOf(storage(), null);
     let r = resp(200, false); const restore = withFetch(async () => r);

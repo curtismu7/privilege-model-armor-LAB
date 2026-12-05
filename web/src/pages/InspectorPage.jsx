@@ -4,6 +4,7 @@ import { Card, Loading } from "../components/Bits.jsx";
 import KeyPanel, { keyProblems, patchFor } from "./KeyPanel.jsx";
 import Result, { Pair } from "./Result.jsx";
 import { visible } from "../safeText";
+import ModelArmorExplainer from "../components/ModelArmorExplainer.jsx";
 
 export const PAIR_SCENARIO = "advisory-logs-then-enforcing-blocks";
 const CLEAN = "Summarise our refund policy in two sentences.";
@@ -84,6 +85,7 @@ export default function InspectorPage({ lab }) {
 
   return (
     <div className="stack">
+      <ModelArmorExplainer />
       <Pair last={lab.last} busy={lab.busy} onRun={() => runScenario(PAIR_SCENARIO)} />
 
       <section className="card" data-testid="scenarios" aria-label="Scenarios">
