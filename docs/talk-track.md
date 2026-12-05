@@ -6,13 +6,15 @@
 
 ## Before you start
 
-You are about to show one external inspector on an LLM key, and the authority setting that decides whether its findings block or only advise. Say first what is sourced and what is not. The only claims taken from the 2026-11-21 release notes are these: a key can use an external inspector in AI Guard, a key has one, and an authority setting can hold it advisory. Everything else on the screen is this lab's own model and is labelled UNVERIFIED. Open with the MOCK modal and read its line aloud before you press Got it.
+Start with the distinction on the Inspector and Demo agent pages: **Model Armor inspects content and supplies findings; it does not decide what the agent may do.** In this lab, the LLM key's policy decides what a finding does. Enforcing blocks a call with a finding. Advisory logs the finding and the call continues. Neither the inspector nor the model makes that policy choice. A blocked prompt never reaches the model; a blocked response was produced but is withheld.
+
+Then say what is sourced and what is not. The only claims taken from the 2026-11-21 release notes are these: a key can use an external inspector in AI Guard, a key has one, and an authority setting can hold it advisory. Everything else on the screen is this lab's own model and is labelled UNVERIFIED. The Model Armor on this page is a deterministic local stub, not Google Cloud Model Armor, and its rules do not demonstrate Google's detection behavior. Open with the MOCK modal and read its line aloud before you press Got it.
 
 The story is told for {{castBrand}}, an invented example. The verticals change the words, not the inspectors and not the numbers.
 
 ## What is simulated, and what is not
 
-In the default Mock, everything is simulated: the three inspectors (Model Armor, Azure AI Content Safety and Bedrock Guardrails are lab stubs with fixed rules), the model, the gateway and the lab clock. Nothing leaves this machine, and a guard refuses any outbound call. Independently configured Real inspector and Gemini gateway lanes are available, but their live compatibility is UNVERIFIED; scenarios and the saved-key controls remain Mock.
+In the default Mock, everything is simulated: the three inspectors (Model Armor, Azure AI Content Safety and Bedrock Guardrails are lab stubs with fixed rules), the model, the gateway and the lab clock. Nothing leaves this machine, and a guard refuses any outbound call. Independently configured Real inspector, Gemini and demo-agent lanes are available, but their live compatibility is UNVERIFIED; scenarios and the saved-key controls remain Mock. The demo agent's language route may propose bounded tool calls, but this lab validates and performs them. A failed or unavailable Real route is a named failure and never becomes a simulated success.
 
 Say plainly that the stub rules say nothing about how any real inspector detects anything. The lab does not know whether the product offers fail open or fail closed, what its timeout is, what a client receives when a call is blocked, or whether the answer is inspected as well as the prompt. The Limits page lists each of these, and the category names: Model Armor's follow Google's public overview and still need re-checking, and the other two are the lab's own labels.
 
@@ -59,6 +61,10 @@ The key starts with the Model Armor stub. Select the Azure stub and the first is
 ## S11: Two inspectors at once are refused
 
 Ask for two inspectors in one request. It is refused with a named error and the key keeps what it had; run a prompt afterwards to show the first inspector is still in place. The release notes say a key has one inspector; the refusal and its wording are the lab's.
+
+## Demo agent
+
+Open Demo agent and first ask what Model Armor does. The answer repeats the separation of findings from the key's policy and names the stub. Then choose the advisory-versus-enforcing suggestion. Show the three actions: configure the saved teaching key, run the isolated advisory pair, and explain. Every action is shown with its actual run ID, and Open result takes you to the ordinary Inspector findings and evidence. In Mock the language is a small deterministic command parser, not an LLM. In Real only the owner-configured agent route proposes the same bounded tools. Do not ask for an arbitrary task: unknown requests are refused, and provider failure never falls back to a Mock answer.
 
 ## Gemini Live path
 

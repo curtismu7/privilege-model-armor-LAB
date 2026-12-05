@@ -88,7 +88,9 @@ export function createWorkspace({
     // Any status: a refusal (400) that carried the header still means the server had to make a new workspace.
     if (r.headers?.get?.("x-workspace-fresh") === "1") noteFresh(id, usedWhenSent, generationWhenSent);
     // The answer to a Reset proves nothing: the workspace it names has just been thrown away, so it must not mark the id used.
-    else if (r.ok && !/\/api\/reset(\?|$)/.test(String(url)) && generationWhenSent === generation && read(USED_KEY) !== id) write(USED_KEY, id);
+    // An agent Reset has the same exception: its batch deliberately ends by discarding the workspace. Marking that id used here makes
+    // the deliberate post-reset reload look like an eviction, which would remount the agent and erase its own action report.
+    else if (r.ok && !/\/api\/(?:reset|agent)(\?|$)/.test(String(url)) && generationWhenSent === generation && read(USED_KEY) !== id) write(USED_KEY, id);
     return r;
   };
 

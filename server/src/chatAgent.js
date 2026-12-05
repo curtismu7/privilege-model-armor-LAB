@@ -1,0 +1,155 @@
+// A presenter-facing driver, not an authorization engine. Mock understands only these documented requests;
+// Real may return the same bounded tool registry. The app executes validated tools, never provider-supplied prose.
+import { LabError, invalidRequest } from './errors.js';
+import { INSPECTOR_IDS } from './inspectors.js';
+import { AUTHORITIES, FAIL_MODES } from './keyInspector.js';
+import { findScenario, scenarioIds } from './scenarios.js';
+import { validateKeyPatch } from './keyInspector.js';
+import { validatePrompt } from './guardPath.js';
+import { safeShow } from './guardPath.js';
+
+export const AGENT_PROTOCOL = 'pma-agent-json/1';
+export const MAX_AGENT_MESSAGE = 2000;
+export const MAX_AGENT_CALLS = 4;
+export const MODEL_ARMOR_EXPLANATION = 'Model Armor is a content inspector: in this lab it examines prompts and model responses and supplies findings such as prompt injection, sensitive data, harmful content or a malicious URL. The LLM key’s policy decides what those findings do: enforcing blocks the call; advisory records the finding and the call continues. The model does not make that policy decision. This demo uses a local stub with fixed rules, not Google Cloud Model Armor; detection categories and fail-open/fail-closed behavior are UNVERIFIED lab models.';
+
+const refuse = (message) => new LabError('ambiguous_request', `${message} Try a suggested request or name a known scenario.`, 422);
+const call = (tool, args = {}) => ({ tool, arguments: args });
+const scenarioId = {
+  clean: 'clean-prompt-passes', injection: 'injection-blocked-when-enforcing', advisory: 'advisory-logs-then-enforcing-blocks',
+  'fail-open': 'inspector-unreachable-closed-vs-open', 'fail-closed': 'inspector-unreachable-closed-vs-open', timeout: 'slow-inspector-times-out',
+};
+const EXACT_SCENARIO = scenarioIds().join('|');
+
+export function validateAgentMessage(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 1 || typeof body.message !== 'string' || !body.message.trim()) throw invalidRequest('send exactly { "message": "..." }');
+  if (body.message.length > MAX_AGENT_MESSAGE) throw invalidRequest(`an agent message is at most ${MAX_AGENT_MESSAGE} characters`);
+  return body.message;
+}
+
+function parseConfiguration(body) {
+  const settings = {}; let rest = body;
+  const assign = (key, value) => {
+    if (Object.hasOwn(settings, key)) throw refuse('Name each key setting only once in a configuration action.');
+    settings[key] = value;
+  };
+  const patterns = [
+    [/(?:the\s+)?(?:model armor|model armour|inspector)(?:\s+to)?\s+(advisory|enforcing)\b/i, (m) => { assign('inspector', 'model-armor'); assign('authority', m[1]); }],
+    [/(?:the\s+)?inspector(?:\s+to)?\s+(azure|bedrock)\b/i, (m) => assign('inspector', m[1] === 'azure' ? 'azure-content-safety' : 'bedrock-guardrails')],
+    [/(?:the\s+)?(?:advisory|enforcing)\b/i, (m) => assign('authority', m[0].replace(/^the\s+/i, ''))],
+    [/fail[ -]?(open|closed)\b/i, (m) => assign('failMode', m[1])],
+    [/(?:healthy inspector|inspector(?:\s+to)?\s+healthy)\b/i, () => assign('inspectorState', 'healthy')],
+    [/(?:(?:it|inspector)(?:\s+to)?\s+)?unreachable\b/i, () => assign('inspectorState', 'unreachable')],
+    [/(?:timeout(?:\s+to)?\s+)?(\d{2,5})\s*(?:ms|milliseconds?)\b/i, (m) => assign('timeoutMs', Number(m[1]))],
+  ];
+  while (rest) {
+    let found = false;
+    for (const [pattern, apply] of patterns) {
+      const match = new RegExp(`^${pattern.source}`, 'i').exec(rest);
+      if (match) { apply(match); rest = rest.slice(match[0].length); found = true; break; }
+    }
+    if (!found) throw refuse('Name a supported key setting.');
+    if (!rest) break;
+    const separator = /^(?:\s*[,;]\s*(?:then\s+|and\s+)?|\s+(?:and|then)\s+)(?:make\s+(?:it|the\s+inspector)\s+)?/i.exec(rest);
+    if (!separator) throw refuse('Name a supported key setting.');
+    rest = rest.slice(separator[0].length);
+    if (!rest) throw refuse('Name a supported key setting.');
+  }
+  validateKeyPatch(settings);
+  return call('configure_key', settings);
+}
+
+export function parseMockRequest(message) {
+  if (typeof message !== 'string' || !message.trim()) throw invalidRequest('message must not be empty');
+  if (message.length > MAX_AGENT_MESSAGE) throw invalidRequest(`an agent message is at most ${MAX_AGENT_MESSAGE} characters`);
+  const text = message.trim(); const lower = text.toLowerCase();
+  const prompt = /^(?:run|inspect)(?:\s+this)?\s+prompt\s*:\s*([\s\S]+)$/i.exec(text);
+  if (/^(?:run|inspect)(?:\s+this)?\s+prompt\s*:/i.test(text) && !prompt) throw invalidRequest('a prompt after the colon must not be empty');
+  if (prompt) { validatePrompt(prompt[1]); return { toolCalls: [call('run_prompt', { prompt: prompt[1] })] }; }
+  if (/^(?:reset|clear)(?:\s+(?:this|the)\s+(?:demo|lab))?$/.test(lower)) return { toolCalls: [call('reset_demo')] };
+
+  const calls = []; const runs = []; let rest = lower;
+  const take = (pattern) => { const anchored = new RegExp(`^${pattern.source}`, pattern.flags).exec(rest); if (anchored) rest = rest.slice(anchored[0].length); return anchored; };
+  const boundary = /^[.!?]?(?:\s*(?:,|;)\s*|\s+(?:then|and)\s+)(?:then\s+|and\s+)*/i;
+  const nextAction = /^(?:set|make|configure|change|switch|use|run|show|explain|explaining|what|difference|distinction|mean|reset|clear)\b/i;
+  const separate = () => { const match = boundary.exec(rest); if (!match || !nextAction.test(rest.slice(match[0].length))) return false; rest = rest.slice(match[0].length); return true; };
+  const finish = () => {
+    if (!rest || separate()) return;
+    if (/^(?:run|show)\b/i.test(rest)) throw refuse('Name a known scenario exactly or use a suggested request.');
+    if (nextAction.test(rest)) throw refuse('Separate each demo action with a comma, “then” or “and”.');
+    throw refuse('I did not recognize a demo action.');
+  };
+  while (rest) {
+    const configuration = /^(?:set|make|configure|change|switch|use)\b\s*/i.exec(rest);
+    if (configuration) {
+      // Only this bounded setting grammar is searched. A scenario ID is never a source of key settings.
+      let cursor = configuration[0].length;
+      while (cursor < rest.length) {
+        const separator = boundary.exec(rest.slice(cursor));
+        const after = rest.slice(cursor + (separator?.[0].length || 0));
+        if (separator && nextAction.test(after) && !/^make\s+it\s+(?:unreachable|healthy)\b/i.test(after)) break;
+        cursor += 1;
+      }
+      calls.push(parseConfiguration(rest.slice(configuration[0].length, cursor).trim()));
+      rest = rest.slice(cursor); finish(); continue;
+    }
+    const exact = take(new RegExp(`(?:run|show)\\s+(?:the\\s+)?(${EXACT_SCENARIO})\\b`, 'i'));
+    const alias = take(/(?:run|show)\s+(?:the\s+)?(clean|injection|advisory|fail[ -]open|fail[ -]closed|timeout)\s+(?:scenarios?|pairs?)\b/i);
+    if (exact || alias) {
+      const id = exact ? exact[1] : scenarioId[alias[1].replace('fail ', 'fail-')]; runs.push(id); calls.push(call('run_scenario', { scenarioId: id })); finish(); continue;
+    }
+    if (/^(?:what|explain|explaining|difference|distinction|mean)\s/i.test(rest)) {
+      // Complete, terminal phrases only: explanation prose never becomes a hidden second action.
+      if (!/^(?:what does model (?:armor|armour) do|explain model (?:armor|armour)|explain how model (?:armor|armour) findings differ from (?:the )?key policy)\??$/i.test(rest)) throw refuse('Use a suggested explanation: what Model Armor does, or how its findings differ from key policy.');
+      calls.push(call('explain', { topic: 'model-armor' }));
+      break;
+    }
+    if (/^(?:run|show)\b/i.test(rest)) throw refuse('Name a known scenario exactly or use a suggested request.');
+    throw refuse('I did not recognize a demo action.');
+  }
+  if (new Set(runs).size > 1) throw refuse('Name only one scenario to run at a time.');
+  if (!calls.length) throw refuse('I did not recognize a demo action.');
+  if (calls.length > MAX_AGENT_CALLS) throw invalidRequest(`a message allows at most ${MAX_AGENT_CALLS} actions`);
+  return { toolCalls: calls };
+}
+
+function validateRealAgentPrompt(prompt) {
+  if (typeof prompt !== 'string' || !prompt.trim()) throw new Error('prompt must be a non-empty string');
+  if (prompt.length > MAX_AGENT_MESSAGE) throw new Error(`a Real prompt is at most ${MAX_AGENT_MESSAGE} characters`);
+  return prompt;
+}
+
+export function validateToolCalls(body, scrub = (s) => s, mode = 'real') {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new LabError('malformed_agent_response', 'The agent response must be a JSON object.', 502);
+  if (Object.keys(body).some((k) => !['assistantText', 'toolCalls'].includes(k)) || !Array.isArray(body.toolCalls) || body.toolCalls.length < 1 || body.toolCalls.length > MAX_AGENT_CALLS) throw new LabError('malformed_agent_response', `The agent response allows assistantText and 1 to ${MAX_AGENT_CALLS} toolCalls only.`, 502);
+  if (body.assistantText !== undefined && (typeof body.assistantText !== 'string' || body.assistantText.length > 2000)) throw new LabError('malformed_agent_response', 'assistantText must be at most 2000 characters.', 502);
+  const toolCalls = body.toolCalls.map((c) => {
+    if (!c || typeof c !== 'object' || Array.isArray(c) || Object.keys(c).some((k) => !['tool', 'arguments'].includes(k)) || typeof c.tool !== 'string' || !c.arguments || typeof c.arguments !== 'object' || Array.isArray(c.arguments)) throw new LabError('malformed_agent_response', 'Each tool call needs exactly a tool string and an arguments object.', 502);
+    let args;
+    if (!['explain', 'run_scenario', 'configure_key', 'run_prompt', 'reset_demo'].includes(c.tool)) throw new LabError('unsupported_tool', 'The agent can explain Model Armor, run a known scenario, configure the existing key, run a bounded prompt or reset this workspace.', 422);
+    try {
+      if (c.tool === 'explain') { if (Object.keys(c.arguments).length !== 1 || c.arguments.topic !== 'model-armor') throw new Error('explain accepts topic model-armor'); args = { topic: c.arguments.topic }; }
+      else if (c.tool === 'run_scenario') { if (Object.keys(c.arguments).length !== 1 || !findScenario(c.arguments.scenarioId)) throw new Error('scenarioId must name one of the 11 Inspector scenarios'); args = { scenarioId: c.arguments.scenarioId }; }
+      else if (c.tool === 'configure_key') { args = validateKeyPatch(c.arguments); if (args.inspector !== undefined && !INSPECTOR_IDS.includes(args.inspector)) throw new Error('unknown inspector'); }
+      else if (c.tool === 'run_prompt') { if (Object.keys(c.arguments).length !== 1) throw new Error('run_prompt accepts only prompt'); args = { prompt: mode === 'real' ? validateRealAgentPrompt(c.arguments.prompt) : (validatePrompt(c.arguments.prompt), c.arguments.prompt) }; }
+      else if (c.tool === 'reset_demo') { if (Object.keys(c.arguments).length) throw new Error('reset_demo accepts no arguments'); args = {}; }
+      else throw new LabError('unsupported_tool', 'The agent can explain Model Armor, run a known scenario, configure the existing key, run a bounded prompt or reset this workspace.', 422);
+    } catch (e) { if (e instanceof LabError && e.code === 'unsupported_tool') throw e; throw new LabError('invalid_tool_arguments', `The agent returned an invalid ${c.tool} call: ${safeShow(e.message, 300)}`, 422); }
+    return { tool: c.tool, arguments: args };
+  });
+  return { assistantText: body.assistantText === undefined ? null : safeShow(scrub(body.assistantText, 2000), 2000), toolCalls };
+}
+
+export function readAgentSettings(env = {}, { allowLoopback = false, parseUrl }) {
+  const raw = String(env.PMA_AGENT_URL ?? '').trim(); const key = String(env.PMA_LLM_VIRTUAL_KEY ?? '').trim(); const model = String(env.PMA_AGENT_MODEL ?? '').trim();
+  if (!raw && !key) return { available: false, reason: 'Demo agent Real needs PMA_AGENT_URL (an explicit HTTPS URL including its path), PMA_AGENT_MODEL and PMA_LLM_VIRTUAL_KEY. Set them in this lab’s own .env, then recreate the container.', host: null, url: null, model: null, secret: null, protocol: AGENT_PROTOCOL };
+  if (!raw) return { available: false, reason: 'PMA_AGENT_URL is not set: the demo agent needs an explicit HTTPS URL and path.', host: null, url: null, model: null, secret: null, protocol: AGENT_PROTOCOL };
+  if (!key) return { available: false, reason: 'PMA_LLM_VIRTUAL_KEY is needed for the demo agent request.', host: null, url: null, model: null, secret: null, protocol: AGENT_PROTOCOL };
+  if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/.test(model)) return { available: false, reason: 'PMA_AGENT_MODEL must be a model name of at most 100 approved characters.', host: null, url: null, model: null, secret: null, protocol: AGENT_PROTOCOL };
+  const u = parseUrl(raw, { allowLoopback });
+  if (!u.ok) return { available: false, reason: `PMA_AGENT_URL ${u.reason}.`, host: null, url: null, model: null, secret: null, protocol: AGENT_PROTOCOL };
+  if (!/^[\x21-\x7e]+$/.test(key)) return { available: false, reason: 'PMA_LLM_VIRTUAL_KEY cannot be used in a request header.', host: null, url: null, model: null, secret: null, protocol: AGENT_PROTOCOL };
+  return { available: true, reason: null, host: u.host, url: u.url.href, model, secret: key, loopbackTest: u.loopbackTest, protocol: AGENT_PROTOCOL };
+}
+
+export const AGENT_CAPABILITIES = Object.freeze({ AUTHORITIES, FAIL_MODES, INSPECTOR_IDS, explanation: MODEL_ARMOR_EXPLANATION });

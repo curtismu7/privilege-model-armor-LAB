@@ -191,7 +191,7 @@ a.button:hover { border-color: var(--accent); }
 .gw-decisions li > div, .gw-ex summary { min-width: 0; }
 /* The result is the wide column: the trace and the run-behind table need the room. */
 .cols--result { grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr); }
-@media (max-width: 900px) { .cols--result { grid-template-columns: 1fr; } }
+@media (max-width: 1100px) { .cols--result { grid-template-columns: 1fr; } }
 /* Story cards are read like text: the label above its words, and two or three cards to a row. */
 .kv--stack { grid-template-columns: 1fr; }
 .kv--stack dt { margin-top: 8px; }

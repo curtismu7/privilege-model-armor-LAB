@@ -1,5 +1,5 @@
 // Navigation helpers kept apart from the components so they can be tested on their own.
-export const PAGE_IDS = ["inspector", "gemini", "vertex", "diagram", "stories", "limits"];
+export const PAGE_IDS = ["inspector", "agent", "gemini", "vertex", "diagram", "stories", "limits"];
 
 // "#inspector/<scenario>" opens the Inspector page and runs that scenario (the same for "#gemini/<scenario>" and "#vertex/<scenario>"): the page is the part before the slash.
 export const pageFromHash = () => { const h = window.location.hash.replace("#", "").split("/")[0]; return PAGE_IDS.includes(h) ? h : "inspector"; };

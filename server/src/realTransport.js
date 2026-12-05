@@ -132,6 +132,37 @@ export const boundedJson = (value, scrub, depth = 0, width = { n: 0 }) => {
   return null;
 };
 
+// One bounded HTTPS JSON call for an owner-configured Real protocol. Returns observed wire data only; the caller validates its schema.
+export function requestJson({ settings, body, loopback = false, lookup, timeoutMs = REAL_LIMITS.inspectorTimeoutMs, onChunk = () => {} }) {
+  const scrub = scrubFactory(settings.secret); const text = JSON.stringify(body);
+  return new Promise((resolve) => {
+    let target; try { target = new URL(settings.url); } catch { return resolve({ error: { code: 'blocked_origin', message: 'The configured agent URL is not valid.' } }); }
+    if (!sameOrigin(target, settings.url ? new URL(settings.url).origin : '', { loopback })) return resolve({ error: { code: 'blocked_origin', message: 'Only the configured agent origin can be reached.' } });
+    const req = (target.protocol === 'http:' ? http : https).request(target, {
+      method: 'POST', agent: false, signal: AbortSignal.timeout(timeoutMs), ...(loopback ? {} : { lookup: makeLookup(lookup) }),
+      headers: { authorization: `Bearer ${settings.secret}`, 'content-type': 'application/json', accept: 'application/json', 'content-length': Buffer.byteLength(text), connection: 'close', 'user-agent': 'privilege-model-armor-lab' },
+    });
+    let settled = false; let answered = false; const done = (v) => { if (!settled) { settled = true; resolve(v); } };
+    req.on('response', (res) => {
+      answered = true;
+      const chunks = []; let size = 0; let finished = false;
+      res.on('data', (chunk) => { size += chunk.length; if (size <= REAL_LIMITS.maxResponseBytes) { chunks.push(chunk); onChunk(chunk); } else res.destroy(); });
+      const finish = () => {
+        if (finished) return; finished = true;
+        if (!res.readableEnded) return done({ status: res.statusCode, error: { code: 'incomplete_response', message: 'The agent HTTP response closed before its body was complete.' } });
+        if (size > REAL_LIMITS.maxResponseBytes) return done({ status: res.statusCode, error: { code: 'response_too_large', message: 'The agent response exceeded its size cap.' } });
+        if (res.statusCode >= 300 && res.statusCode < 400) return done({ status: res.statusCode, error: { code: 'redirect_not_followed', message: 'The agent route returned a redirect; no destination was followed.' } });
+        let body; try { body = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { return done({ status: res.statusCode, error: { code: 'malformed_response', message: 'The agent route did not return valid JSON.' } }); }
+        done({ status: res.statusCode, body: boundedJson(body, scrub) });
+      };
+      res.once('end', finish); res.once('close', finish);
+      res.once('error', (e) => done({ status: res.statusCode, error: { code: 'incomplete_response', message: `The agent HTTP response failed (${scrub(e?.code || 'NETWORK', 50)}).` } }));
+    });
+    req.on('error', (e) => done({ status: null, error: { code: e.name === 'AbortError' || e.name === 'TimeoutError' || e.code === 'ABORT_ERR' ? 'timeout' : e.code === 'PMA_PRIVATE_ADDRESS' ? 'private_address' : answered ? 'incomplete_response' : 'unreachable', message: e.name === 'AbortError' || e.name === 'TimeoutError' || e.code === 'ABORT_ERR' ? `The agent route did not answer within ${timeoutMs} ms.` : e.code === 'PMA_PRIVATE_ADDRESS' ? 'The agent host resolved to a private address.' : `The agent route did not answer (${scrub(e.code || e.name || 'NETWORK', 50)}).` } }));
+    req.end(text);
+  });
+}
+
 export function findingsFrom(body, scrub) {
   if (!body || typeof body !== 'object' || !Object.hasOwn(body, 'findings')) return { supplied: false, findings: [], malformed: null };
   if (!Array.isArray(body.findings) || body.findings.length > 50) return { supplied: true, findings: [], malformed: 'The response findings must be an array of at most 50 findings.' };

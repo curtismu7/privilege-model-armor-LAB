@@ -8,6 +8,7 @@ import ModeModal from "./mode-modal/ModeModal.jsx";
 import PresenterSay from "./components/PresenterSay.jsx";
 import useLab from "./hooks/useLab";
 import InspectorPage from "./pages/InspectorPage.jsx";
+import AgentPage from "./pages/AgentPage.jsx";
 import GeminiPage from "./pages/GeminiPage.jsx";
 import VertexPage from "./pages/VertexPage.jsx";
 import DiagramPage from "./pages/DiagramPage.jsx";
@@ -18,6 +19,7 @@ import { pageFromHash, shortcutTarget } from "./nav.js";
 
 export const PAGES = [
   { id: "inspector", label: "Inspector", View: InspectorPage },
+  { id: "agent", label: "Demo agent", View: AgentPage },
   { id: "gemini", label: "Gemini Live", View: GeminiPage },
   { id: "vertex", label: "Vertex AI", View: VertexPage },
   { id: "diagram", label: "Diagram", View: DiagramPage },
@@ -27,11 +29,12 @@ export const PAGES = [
 // The Real-or-mock modal reports actual mode. Availability is independent per Real lane and scenarios always stay Mock.
 export const MODE_LINES = {
   mock: "Everything here is simulated: the inspectors are lab stubs, with no Google Cloud Model Armor, Azure AI Content Safety, Amazon Bedrock Guardrails, Gemini Live, Vertex AI, Google Cloud service account, gateway, LLM provider or network call. Only the 2026-11-21 release notes are sourced, and the Gemini Live and Vertex AI pages repeat what Ping's 2026-11-23 deck says, unchecked; everything else is UNVERIFIED, this lab's own model.",
-  real: "REAL: only the configured inspector and Gemini gateway routes make outbound calls. Returned HTTP/WebSocket data is observed response evidence, not a product log. Mock scenarios remain simulated, an unconfigured lane stays unavailable, and no content inspection, usage or audit is inferred where the wire supplies none.",
+  real: "REAL: only the independently configured inspector, Gemini and demo-agent routes make outbound calls. Returned HTTP/WebSocket data is observed response evidence, not a product log. Real agent tool calls are validated first. Mock scenarios remain simulated; teaching-key controls remain simulated too. An unconfigured lane stays unavailable, and no content inspection, usage or audit is inferred where the wire supplies none.",
 };
 // One line per page above the content.
 const PAGE_INTRO = {
-  inspector: "The key holds one external inspector and an authority cap. Run a scenario or your own prompt: the verdict says whether the gateway blocked, passed, logged the finding and passed, or named an error, then the findings, the call path and what the run left behind.",
+  inspector: "The key holds one external inspector and an authority cap. Model Armor supplies inspection findings; the key’s authority and failure policy determine what the modeled gateway does with them. Run a scenario or your own prompt, then examine the decision, findings, call path and evidence left behind.",
+  agent: "Drive the existing demo with bounded requests. The agent can explain or propose tools; the server validates and performs them. Every action and its evidence source are shown, and a Real failure never becomes a Mock success.",
   gemini: "A Gemini Live session over a WebSocket: the gateway authenticates the virtual key, controls the model, meters and audits each turn, and does not inspect the content. Run a scenario or open your own session.",
   vertex: "A key with no stored credential: the gateway's attached service account reaches Vertex AI, and policy and accounting still apply. Run a scenario or make your own call.",
   diagram: "The flow from the app through AI Guard to the key's inspector, drawn from diagram-studio data. Drag the boxes, Simulate the arrows, Reset puts everything back.",
@@ -39,7 +42,7 @@ const PAGE_INTRO = {
   limits: "Exactly what the release notes say, and what is this lab's own model.",
 };
 // Which talk-track items the presenter sees on each page (ids from the server's talkTrack). The Inspector page shows the story of the scenario in view.
-const PRESENTER_TALK = { gemini: ["gemini-live-path"], vertex: ["vertex-ai-attached-service-account"], diagram: ["what-is-simulated-and-what-is-not"], limits: ["what-is-simulated-and-what-is-not"], stories: ["before-you-start"] };
+const PRESENTER_TALK = { agent: ["demo-agent"], gemini: ["gemini-live-path"], vertex: ["vertex-ai-attached-service-account"], diagram: ["what-is-simulated-and-what-is-not"], limits: ["what-is-simulated-and-what-is-not"], stories: ["before-you-start"] };
 const THEME_KEY = "pma.theme";
 const FONT_KEY = "pma.font";
 const THEMES = ["auto", "light", "dark"];

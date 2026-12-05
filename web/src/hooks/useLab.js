@@ -119,6 +119,28 @@ export default function useLab() {
     } finally { if (ticket === evidenceSeq.current) setBusy(false); }
   }, [refreshObs]);
 
+  // Joins an agent request to the run API's evidence sequence. beginAgent owns one ticket through adoption or abandonment.
+  const beginAgent = useCallback(() => { const ticket = ++evidenceSeq.current; setAttempt(ticket); setLast(null); lastRef.current = null; setObs(null); setObsRunId(null); setBusy(true); return ticket; }, []);
+  const abandonAgent = useCallback((ticket) => { if (ticket === evidenceSeq.current) setBusy(false); }, []);
+
+  // The agent executes on the server but adopts that same run and observability record here. No second request, no duplicate run.
+  const adoptAgentResult = useCallback(async (body, ticket) => {
+    if (ticket !== evidenceSeq.current) return { ok: false, stale: true };
+    try {
+      const action = [...(body.actions || [])].reverse().find((a) => a.runId === body.runId);
+      if (!action) return { ok: false, stale: true };
+      if (action.tool === "run_scenario") {
+        const { runId, ...scenario } = action.scenario;
+        const next = { kind: "scenario", id: scenario.id, scenario, runId: body.runId };
+        lastRef.current = next; setLast(next);
+      } else {
+        const next = { kind: action.source === "real" ? "real-inspector" : "live", result: action.run, runId: body.runId, trace: action.trace };
+        lastRef.current = next; setLast(next);
+      }
+      return { ok: await refreshObs(body.runId, ticket) };
+    } finally { if (ticket === evidenceSeq.current) setBusy(false); }
+  }, [refreshObs]);
+
   const reset = useCallback(async () => {
     // The next call after a Reset meets a new workspace on purpose: that is not a forgotten one. The used mark is cleared BEFORE the request goes out, so no answer
     // can arrive and find it set; if the Reset fails the server still has the workspace and the next ordinary answer marks the id used again.
@@ -130,5 +152,6 @@ export default function useLab() {
     return r.ok;
   }, [load, vertical, clearEvidence]);
 
-  return { vertical, setVertical, info, story, source: info?.source || null, error, modeError, forgotten, dismissForgotten: () => setForgotten(false), last, obs: obsRunId && obsRunId === last?.runId ? obs : null, busy, attempt, epoch, reload: () => load(vertical ?? undefined), switchMode, runLive, runRealGemini, runScenario, reset };
+  const reload = useCallback(() => load(vertical ?? undefined), [load, vertical]);
+  return { vertical, setVertical, info, story, source: info?.source || null, error, modeError, forgotten, dismissForgotten: () => setForgotten(false), last, obs: obsRunId && obsRunId === last?.runId ? obs : null, busy, attempt, epoch, reload, switchMode, runLive, runRealGemini, runScenario, beginAgent, abandonAgent, adoptAgentResult, reset };
 }
