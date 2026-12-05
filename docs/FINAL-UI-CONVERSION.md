@@ -49,6 +49,8 @@ State at the end: **NOT COMPLETE: parked items below**
   - `scripts/check-ui-standard.sh`: OK/OK.
   - Meta `check-pins.sh`: all OK. `check-shelf-link.mjs`: OK.
   - `check-css.sh` and `check-motion-version.mjs`: see Expected notices.
+  - After review round 1 (2026-12-05, same setup): `npm test` server 230/230, web 633/633 (29 files), scripts 42/42; `npm run build` OK; doctor on port 7947 61 PASS, 0 FAIL (including `zero-outbound`); meta `check-ui-patterns` (origin/main) 4 clean, 3 advisory P9 (parked item 3), unchanged.
+  - Browser after review round 1 (Mock copy on 7946): four of the five S1 scenarios (inspector unreachable, slow inspector, second inspector, two inspectors) and the malformed-findings ERROR scenario at 1440 light, two of them at 375 dark: the Now line, the header tag and the banner agree in each (Done/Done/ALLOWED with the earlier failure named; Stopped/Refused/REFUSED; Stopped/Ready/ERROR). No console errors, no sideways scroll.
 - [x] **Browser** (Playwright Chromium, an isolated Mock copy on 127.0.0.1:7946, `STANDALONE_ENV=/nonexistent/none`, temp HOME, `/api/info` says mock):
   - All 7 tabs at 1600, 1280, 900, 768 and 375 in light and dark: no sideways scroll, at most one red button, no console errors. The one console line is the browser's own log of the expected 422 for a question.
   - All 11 scenarios reach their verdicts from the Inspector, each matching its expectation. All 11 also run through the agent's All prompts list, each to a banner.
@@ -78,7 +80,10 @@ State at the end: **NOT COMPLETE: parked items below**
 ## Parked
 
 1. **Shared CSS this lab cannot change**: `run-observability.css` has 6px side stripes, 12px text and an italic rule (S1, T5, check-css). `gateway-trace.css` fills its step-number circles red.
-2. **Shared lane label**: the evidence's `privilege` lane reads "Privilege gateway" (`evidence/lanes.js`, standard §9.4-2). This lab's starter card and step titles say "AI Gateway".
+2. **Shared actor text that is wrong for this lab** (review S3). `evidence/lanes.js` has no per-lab override, so the vendored kit is not edited. Two of the ids this lab uses get text written for other labs:
+   - `lab`: "The lab's own server. It looks a command key up in a fixed allow-list and starts the tool with fixed arguments." (here the lab server holds the key and sends the prompt through the AI Gateway; there is no command key or tool process);
+   - `privilege`: label "Privilege gateway", role "The agent gateway leg that checks the agent key and its grants." (here it is the AI Gateway with an LLM key and its inspector; this lab's starter card and step titles say "AI Gateway"; standard §9.4-2).
+   - Would other actor ids avoid it? Yes, without breaking the lanes: an id that is not in `ACTORS` (as `Inspector` and `Model` already are) gets its own id as the label and the neutral text "An actor this lab does not describe.", never another lab's text. The cost: neutral lane colour instead of the lab and Privilege colours, no role or "sees" text at all, and in Flow the unknown ids come after the known ones in order of appearance (`flowSteps.js` KNOWN), which for this lab is the same order as today. Not changed here: it trades wrong text for no text, so it is the owner's call, or a per-lab actor override in the shared kit.
 3. **P9 on the agent, Stories and Limits pages** (`check-ui-patterns`, not on the allowlist, so advisory today; `--strict` fails them):
    - The checker counts the app shell's two notice buttons (`workspace-forgotten-dismiss`, load-error `retry`, App.jsx) on every page.
    - It does not see the vendored composer's primary Send.
@@ -90,13 +95,20 @@ State at the end: **NOT COMPLETE: parked items below**
 ## Expected notices
 
 - `check-css.sh` exits 1 only for the italic rule in the shared `run-observability.css` (line 86), which is byte-identical to the shared file.
-- `check-motion-version.mjs` reports the root `package.json` and the `web/src/diagram-kit/animation` import. It does not read an npm-workspaces lab whose lockfile is at the root, and it reports the same three errors on the already-converted hitl-mfa-lab-LAB and coding-agents-LAB. By hand:
-  - `web/package.json` pins `motion` at exactly `14.14.0`;
-  - the root lockfile resolves `node_modules/motion@14.14.0` (with its own `framer-motion@14.14.0`);
-  - only `web/src/diagram-kit/animation/ArrowAnimation.jsx` imports it.
+- `check-motion-version.mjs` (meta, `origin/main`) exits 1 with three errors. These are known defects of the meta checker with an npm-workspaces lab, not lab problems; it reports the same on the already-converted hitl-mfa-lab-LAB and coding-agents-LAB:
+  - **Root `package.json` requirement**: it validates the root manifest as well as `web/package.json` and requires `dependencies.motion` there (and `packages[""].dependencies.motion` in the lockfile). The root is the workspaces manifest; it imports nothing and must not carry `motion`.
+  - **Lock-root-relative path prefix**: for `web/` it computes each import's path relative to the lockfile's folder (the repo root), so the allowed file reads `web/src/diagram-kit/animation/ArrowAnimation.jsx`, which does not start with `src/diagram-kit/animation/`, and the one allowed import is reported as forbidden.
+  - By hand: `web/package.json` pins `motion` at exactly `14.14.0`; the root lockfile resolves `node_modules/motion@14.14.0` (with its own `framer-motion@14.14.0`); only `web/src/diagram-kit/animation/ArrowAnimation.jsx` imports it.
 - `check-ui-patterns`: inspector, gemini, vertex and diagram pass when enforced (`--strict`); gemini, inspector and vertex carry only the advisory S1/T5 rows from parked item 1. Parked item 3 covers the rest.
 
 ## Notes
 
 - One commit (`1cb3f7c`, "the Mock reply says in plain words…") also carries the deletion of `web/src/components/ModeToggle.jsx`. That deletion belongs with the header change; it was staged earlier, and the history was not rewritten.
 - No new durable lesson for the standard: the `.seg` collision and the P9 limitation are already recorded (semantic-cache and the parked list above).
+- **Review round 1 (PR #15)**:
+  - B1: the evidence draws the reading step (Mock rules) or the agent-model call (Real) only when it ran, with its real result. A request refused before it (busy 429, Real lane not configured 409) shows only your request and the reply. A model that answered keeps its text when a later check refuses the turn (`mode_changed`).
+  - B1, Send in Real with the agent lane unavailable: the kit's chat composer has no `disabled` (only the "run" composer does), so Send stays enabled. The notice above the chat says why, and the reply to a request that ran nothing ends "Nothing ran."
+  - S1: the banner, the Now line and the header tag read the run the same way: the last gateway answer decides it. An earlier refusal or failure in the same scenario (fail closed then fail open, a timeout then a longer timeout, a replaced inspector) is named in the banner and the Now line, never taken for where the run stopped. The lab passes its own `now` (same shape as the kit's `nowOf`); the kit is unchanged. Tested over all 11 scenarios.
+  - S2: an inspector that did not answer is never green. Under fail open the step reads "no answer, failed open" (verdict error: the call went through uninspected); under fail closed it reads "no answer, failed closed" and says the refusal is the key's fail-closed setting, not an inspector finding.
+  - S5: an ERROR run leaves the header tag at Ready; only a refusal reads Refused.
+
