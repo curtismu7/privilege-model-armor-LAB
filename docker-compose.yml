@@ -19,6 +19,8 @@ services:
       PMA_LLM_INSPECTOR_PATH: ${PMA_LLM_INSPECTOR_PATH:-}
       PMA_GEMINI_WS_URL: ${PMA_GEMINI_WS_URL:-}
       PMA_GEMINI_MODEL: ${PMA_GEMINI_MODEL:-}
+      PMA_AGENT_URL: ${PMA_AGENT_URL:-}
+      PMA_AGENT_MODEL: ${PMA_AGENT_MODEL:-}
       # The header's Shelf link (GET /api/shelf). A container cannot read ~/Development/.env.
       SHELF_URL: ${SHELF_URL:-https://local.ping-devops.com:8443/demo-shelf}
     read_only: true
