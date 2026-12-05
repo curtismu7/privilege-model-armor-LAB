@@ -1,0 +1,82 @@
+// The demo agent's run as demo-hop/1 hops (shared/hop-detail/README.md), for the shared evidence column (final UI standard criteria 14, 15, 19, 22).
+// Built only from what the server did for this one request: the agent reply's actions, their recorded runs and the gateway trace exchanges
+// (runTrace.js). Nothing is invented: an in-process tool step says it made no HTTP call, and a Real step whose request the lab does not keep says so.
+// Titles are plain English; the method, URL and tool name stay on the call line (request). Texts are the ones the runs already masked.
+import { exchangesFor } from './runTrace.js';
+
+const CALL_TITLE = { 'inspect-prompt': 'Inspect the prompt', 'inspect-response': 'Inspect the response', model: 'Call the model' };
+const CALL_KIND = { 'inspect-prompt': 'inspect-prompt', 'inspect-response': 'inspect-response', model: 'model-call' };
+const TOOL_TITLE = {
+  explain: () => 'Explain Model Armor',
+  configure_key: () => 'Change the key\'s inspector settings',
+  reset_demo: () => 'Reset this workspace',
+  run_prompt: (a) => (a.source === 'real' ? 'Send your prompt to the configured inspector route' : 'Run your prompt on the key'),
+  run_scenario: (a) => `Run the scenario: ${a.scenario?.title || 'a known scenario'}`,
+};
+// The outcome word of one gateway decision (runTrace.js decisionOf) as a hop verdict. A blocked inspection is a deny, an inspector that
+// failed is an error, a skipped hop did not run, and a logged (advisory) or failed-open finding let the call go on.
+const VERDICT = { pass: 'ok', info: 'ok', skipped: 'skip' };
+const verdictOfCall = (hop) => (hop.result === 'blocked' ? 'deny' : hop.result === 'error' ? 'error' : VERDICT[hop.result] || 'ok');
+const toolText = (tool, args) => `Tool call inside the lab server (no HTTP): ${tool} ${JSON.stringify(args ?? {})}`;
+
+// The hops of one guard-path run: the app (the lab server, which holds the key) sends the prompt through the AI Gateway, the gateway calls the inspector
+// and the model, then answers the app. The answer names the call it answers (answers: n).
+function runHops(push, run) {
+  const ex = exchangesFor(run);
+  const send = push({ kind: 'gateway-call', title: 'Send the prompt through the AI Gateway', from: 'lab', to: 'privilege', verdict: 'ok', source: 'mock', request: ex[0].trace.request, fact: `${run.key.inspector || 'no inspector'} · ${run.key.authority} · fail ${run.key.failMode}` });
+  const calls = run.hops.filter((h) => h.result !== 'skipped');
+  calls.forEach((h, i) => {
+    const t = ex[i + 1].trace;
+    push({ kind: CALL_KIND[h.hop] || 'gateway-step', title: CALL_TITLE[h.hop] || 'A gateway step', from: 'privilege', to: h.hop === 'model' ? 'llm' : 'Inspector', verdict: verdictOfCall(h), source: 'mock', request: t.request, response: { status: t.response.status, headers: t.response.headers, body: t.response.body }, fact: `${h.result} · ${h.ms} ms of lab time`, narrative: h.detail });
+  });
+  for (const h of run.hops.filter((x) => x.result === 'skipped')) push({ kind: CALL_KIND[h.hop] || 'gateway-step', title: CALL_TITLE[h.hop] || 'A gateway step', from: 'privilege', to: h.hop === 'model' ? 'llm' : 'Inspector', verdict: 'skip', source: 'mock', request: null, response: null, fact: 'not in this path', note: h.detail });
+  const status = ex[0].trace.response.status;
+  push({ kind: 'gateway-answer', title: status === 200 ? 'The AI Gateway answers' : 'The AI Gateway refuses the call', from: 'privilege', to: 'lab', verdict: status === 200 ? 'ok' : status >= 500 ? 'error' : 'deny', source: 'mock', answers: send.n, response: { status, headers: ex[0].trace.response.headers, body: ex[0].trace.response.body }, fact: `HTTP ${status}` });
+}
+
+function realInspectionHop(push, run) {
+  const status = Number.isInteger(run.status) ? run.status : Number.isInteger(run.httpStatus) ? run.httpStatus : undefined;
+  const verdictText = run.inspection?.observed ? JSON.stringify(run.inspection) : '';
+  const verdict = run.error ? 'error' : !run.inspection?.observed ? 'error' : /block|deny|refus/i.test(verdictText) ? 'deny' : 'ok';
+  push({
+    kind: 'real-inspection', title: 'Send your prompt to the configured inspector route', from: 'lab', to: 'privilege', verdict, source: 'real',
+    request: { text: `No recorded request line: the lab does not keep a copy of the Real request it sent (${run.protocol || 'inspector route'}).` },
+    response: { status, body: { findings: run.findings || [], inspection: run.inspection || null, ...(run.error ? { error: run.error } : {}) } },
+    fact: run.error ? `${run.error.code}` : run.inspection?.observed ? 'observed response' : 'no verdict observed: unknown, not a pass',
+  });
+}
+
+// One agent turn. status: the HTTP status the visitor's request got; body: the server's reply object for /api/agent.
+// A request the agent could not read (422 ambiguous_request) is a question back to the visitor: nothing ran, so there are no hops.
+export function agentHops({ message, status, body = {} }) {
+  if (body.error === 'ambiguous_request' || body.error === 'invalid_request') return [];
+  const hops = [];
+  const push = (h) => { const hop = { n: hops.length + 1, ...h, mock: h.source === 'mock' }; hops.push(hop); return hop; };
+  const real = body.source === 'real';
+  const lang = real ? 'real' : 'mock';
+  push({ kind: 'agent-request', title: 'Send your request to the demo agent', from: 'page', to: 'agent', verdict: 'ok', source: lang, request: { method: 'POST', url: '/api/agent', headers: { 'content-type': 'application/json' }, body: { message: typeof message === 'string' ? message : '' } } });
+  if (real) {
+    push({ kind: 'agent-model', title: 'Ask the agent model which tools to use', from: 'agent', to: 'llm', verdict: body.error && !(body.actions || []).length ? 'error' : 'ok', source: 'real',
+      request: { text: `No recorded request line: the lab does not keep a copy of the request it sent to the configured agent route (${body.languageSource || 'agent protocol'}).` },
+      response: body.observed ? { status: body.observed.status, body: { text: body.observed.text } } : { body: { assistantText: body.assistantText ?? null } } });
+  } else {
+    push({ kind: 'agent-read', title: 'Read your request with the lab\'s fixed rules', from: 'agent', to: 'agent', verdict: 'ok', source: 'mock', request: null, response: null, fact: 'deterministic parser, not a model', note: 'No API call: the Mock agent reads your words with fixed rules inside the lab.' });
+  }
+  for (const a of body.actions || []) {
+    const source = a.source === 'real' ? 'real' : 'mock';
+    if (a.tool === 'run_prompt' && source === 'real') { realInspectionHop(push, a.run || {}); continue; }
+    const result = a.tool === 'configure_key' ? { key: a.key, replaced: a.replaced } : a.tool === 'reset_demo' ? { cleared: a.cleared } : a.tool === 'explain' ? { explanation: a.explanation } : { runId: a.runId, outcome: a.outcome };
+    const args = a.tool === 'run_scenario' ? { scenarioId: a.scenarioId } : a.tool === 'configure_key' ? a.key : a.tool === 'run_prompt' ? { prompt: a.run?.prompt } : a.tool === 'explain' ? { topic: 'model-armor' } : {};
+    push({ kind: 'tool-call', title: (TOOL_TITLE[a.tool] || (() => 'Use a lab tool'))(a), from: 'agent', to: 'lab', verdict: a.ok ? 'ok' : 'error', source, request: { text: toolText(a.tool, args) }, response: { body: result }, fact: a.outcome || (a.ok ? 'done' : 'failed') });
+    if (a.tool === 'run_scenario') {
+      for (const s of a.scenario?.steps || []) {
+        if (s.key) push({ kind: 'scenario-key', title: s.key.ok ? 'Set up the scenario\'s own key' : 'The scenario\'s key change is refused', from: 'lab', to: 'lab', verdict: s.key.ok ? 'ok' : 'deny', source: 'mock', request: null, response: { body: s.key }, note: 'No API call: a scenario sets its own fresh key inside the lab.' });
+        if (s.run) runHops(push, s.run);
+      }
+    } else if (a.tool === 'run_prompt' && a.run) runHops(push, a.run);
+  }
+  const ok = status >= 200 && status < 300;
+  push({ kind: 'agent-reply', title: ok ? 'The agent answers you' : 'The agent reports what stopped it', from: 'agent', to: 'page', verdict: ok ? 'ok' : 'error', source: lang, answers: 1,
+    response: { status, headers: { 'content-type': 'application/json' }, body: ok ? { assistantText: body.assistantText ?? null, runId: body.runId ?? null } : { error: body.error ?? null, message: body.message ?? null } } });
+  return hops;
+}

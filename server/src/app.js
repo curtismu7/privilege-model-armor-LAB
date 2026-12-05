@@ -29,6 +29,7 @@ import { buildStories } from './stories.js';
 import { buildTalkTrack } from './talkTrack.js';
 import { DIAGRAM_NAMES, buildDiagram, hasDiagram } from './diagramData.js';
 import { MAX_RUNS, STREAMS, buildRunRecord, decisionLine, eventsFor, eventsForPath, eventsForReal } from './runObs.js';
+import { agentHops } from './agentHops.js';
 import { exchangesFor } from './runTrace.js';
 import { RunObsError } from './runObservability.js';
 import { WorkspaceError, createWorkspaces, workspaceFrom } from './workspaces.js';
@@ -144,6 +145,8 @@ export function createApp({
   app.post('/api/agent', async (req, res, next) => {
     let busyId = null; let id = null; let source = null;
     const actions = []; let runId = null; let evidenceSource = null; let destination = '#agent';
+    // Every answer carries the turn's evidence as demo-hop/1 hops (agentHops.js), built from what this request really did.
+    const answer = (status, body) => res.status(status).json({ ...body, hops: agentHops({ message: typeof req.body?.message === 'string' ? req.body.message : '', status, body }) });
     const reply = (extra = {}) => ({ source, languageSource: source === 'real' ? gateway.status().agent.protocol : 'deterministic-parser', actions, runId, evidenceSource, destination, explanation: MODEL_ARMOR_EXPLANATION, ...extra });
     try {
       const message = validateAgentMessage(req.body);
@@ -196,7 +199,7 @@ export function createApp({
               // Only mapped/observed failure HTTP statuses propagate. A malformed 2xx or absent response is an agent 502;
               // out.status stays in the retained action as the truthful upstream observation (unlike the direct route's outer 200).
               const status = Number.isInteger(out.httpStatus) ? out.httpStatus : Number.isInteger(out.status) && out.status >= 400 && out.status <= 599 ? out.status : 502;
-              return res.status(status).json(reply({ error: out.error.code, message: `${out.error.message} Prior completed actions and this failed action are listed; later actions were not run.`, stoppedAfter: actions.length, ...(proposal.assistantText ? { assistantText: proposal.assistantText } : {}) }));
+              return answer(status, reply({ error: out.error.code, message: `${out.error.message} Prior completed actions and this failed action are listed; later actions were not run.`, stoppedAfter: actions.length, ...(proposal.assistantText ? { assistantText: proposal.assistantText } : {}) }));
             }
           } else {
             out = runGuard(ws.lab, { prompt: args.prompt }); ws.lab.record(out);
@@ -206,10 +209,10 @@ export function createApp({
         }
       }
       const succeeded = actions.filter((a) => a.ok).map((a) => a.tool).join(', ');
-      res.json(reply({ assistantText: proposal.assistantText || (proposal.toolCalls.some((c) => c.tool === 'explain') ? MODEL_ARMOR_EXPLANATION : `Demo agent executed: ${succeeded}.`) }));
+      answer(200, reply({ assistantText: proposal.assistantText || (proposal.toolCalls.some((c) => c.tool === 'explain') ? MODEL_ARMOR_EXPLANATION : `Demo agent executed: ${succeeded}.`) }));
     } catch (e) {
-      if (actions.length) return res.status(e.status || 500).json(reply({ error: e.code || 'internal_error', message: e instanceof LabError || e instanceof WorkspaceError ? `${e.message} Actions already completed are listed; later actions were not run.` : 'Something went wrong in the lab. Actions already completed are listed; later actions were not run.', stoppedAfter: actions.length }));
-      if (e instanceof LabError) return res.status(e.status).json(reply({ error: e.code, message: e.message, ...(e.observed ? { observed: e.observed } : {}) }));
+      if (actions.length) return answer(e.status || 500, reply({ error: e.code || 'internal_error', message: e instanceof LabError || e instanceof WorkspaceError ? `${e.message} Actions already completed are listed; later actions were not run.` : 'Something went wrong in the lab. Actions already completed are listed; later actions were not run.', stoppedAfter: actions.length }));
+      if (e instanceof LabError) return answer(e.status, reply({ error: e.code, message: e.message, ...(e.observed ? { observed: e.observed } : {}) }));
       return next(e);
     } finally { if (busyId) agentBusy.delete(busyId); }
   });
