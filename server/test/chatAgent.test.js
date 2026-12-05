@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { parseMockRequest } from '../src/chatAgent.js';
+import { describeActions, parseMockRequest } from '../src/chatAgent.js';
 import { startLab } from './helpers.js';
 import { requestJson, REAL_LIMITS } from '../src/realTransport.js';
 import { scenarioIds } from '../src/scenarios.js';
@@ -440,4 +440,30 @@ test('AGENT HOPS: a request refused before the language step draws no model call
     assert.equal(model.response.body.assistantText, 'I will run the clean scenario.');
     assert.equal(r.json.hops.at(-1).verdict, 'error');
   } finally { await lab.close(); await f.close(); }
+});
+
+test('REAL AGENT: a reply the lab writes (the route sent no text) says which parts were the simulated teaching key and which the real call', () => {
+  const key = { inspector: 'model-armor', authority: 'advisory', failMode: 'closed', timeoutMs: 500, inspectorState: 'healthy' };
+  const real = describeActions([
+    { tool: 'configure_key', ok: true, key, source: 'mock' },
+    { tool: 'run_prompt', ok: true, outcome: 'response', source: 'real', run: { status: 200, inspection: { observed: true, outcome: 'allowed' } } },
+    { tool: 'run_scenario', ok: true, scenarioId: 'clean-prompt-passes', outcome: 'expected result', source: 'mock' },
+  ], 'real');
+  assert.match(real, /route returned no text/i);
+  assert.match(real, /teaching key.*simulated/i);
+  assert.match(real, /Real.*configured inspector route.*HTTP 200/i);
+  assert.match(real, /scenario.*simulated/i);
+  assert.doesNotMatch(real, /on the right/, 'the evidence is not on the right below 900px');
+  const mock = describeActions([{ tool: 'run_prompt', ok: true, outcome: 'response', source: 'mock' }], 'mock');
+  assert.doesNotMatch(mock, /simulated|route returned/i, 'in Mock everything is the lab\'s and the mode says so');
+  assert.doesNotMatch(mock, /on the right/);
+});
+
+test('MOCK AGENT: one closing full stop, question or exclamation mark after a whole request is accepted', async () => {
+  const { SCENARIOS } = await import('../src/scenarios.js');
+  for (const end of ['.', '!', '?']) {
+    assert.deepEqual(parseMockRequest(`Run the scenario: ${SCENARIOS[0].title}${end}`).toolCalls, [{ tool: 'run_scenario', arguments: { scenarioId: SCENARIOS[0].id } }]);
+    assert.deepEqual(parseMockRequest(`Run the clean scenario${end}`).toolCalls, [{ tool: 'run_scenario', arguments: { scenarioId: 'clean-prompt-passes' } }]);
+  }
+  assert.throws(() => parseMockRequest(`Run the scenario: ${SCENARIOS[0].title}..`), /./);
 });

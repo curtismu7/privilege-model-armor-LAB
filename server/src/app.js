@@ -214,7 +214,7 @@ export function createApp({
           actions.push({ tool, ok: !out.error, outcome: out.outcome || (out.error ? 'error' : 'response'), runId, run: out, trace, source: source === 'real' ? 'real' : 'mock' }); destination = '#inspector';
         }
       }
-      answer(200, reply({ assistantText: proposal.assistantText || describeActions(actions) }));
+      answer(200, reply({ assistantText: proposal.assistantText || describeActions(actions, source) }));
     } catch (e) {
       if (actions.length) return answer(e.status || 500, reply({ error: e.code || 'internal_error', message: e instanceof LabError || e instanceof WorkspaceError ? `${e.message} Actions already completed are listed; later actions were not run.` : 'Something went wrong in the lab. Actions already completed are listed; later actions were not run.', stoppedAfter: actions.length, ...said() }));
       if (e instanceof LabError) return answer(e.status, reply({ error: e.code, message: e.message, ...(e.observed ? { observed: e.observed } : {}), ...said() }));
