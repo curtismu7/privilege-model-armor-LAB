@@ -22,7 +22,7 @@ function checkShape(hops) {
     assert.ok(h.source === 'mock' || h.source === 'real', 'every hop says where it came from');
     assert.equal(h.mock, h.source === 'mock');
   });
-  const answer = hops.at(-1);
+  const answer = hops.filter((h) => h.verdict !== 'skip').at(-1); // skipped steps come last (demo-hop/1)
   assert.equal(answer.kind, 'agent-reply');
   assert.equal(answer.answers, 1, 'the agent\'s answer is the answer to your request (hop 1)');
   assert.equal(hops[0].request.method, 'POST');
@@ -121,7 +121,7 @@ test('AGENT HOPS: text the agent cannot act on is a question, never a run: no ho
 test('AGENT HOPS: a Real turn is labelled real, keeps Mock scenarios mock, and says the lab keeps no copy of the Real request', () => {
   const hops = agentHops({ message: 'Inspect this', status: 200, language: { ran: true, ok: true, assistantText: 'Done.' }, body: {
     source: 'real', languageSource: 'pma-agent-json/1', assistantText: 'Done.',
-    actions: [{ tool: 'run_prompt', ok: true, outcome: 'response', runId: 'run-1', source: 'real', run: { lane: 'inspector', source: 'real', status: 200, findings: [], inspection: { observed: true, action: 'allow' } } },
+    actions: [{ tool: 'run_prompt', ok: true, outcome: 'response', runId: 'run-1', source: 'real', run: { lane: 'inspector', source: 'real', status: 200, findings: [], inspection: { observed: true, value: 'allow', outcome: 'allowed' } } },
       { tool: 'run_scenario', ok: true, scenarioId: 'clean-prompt-passes', runId: 'run-2', source: 'mock', scenario: null }],
   } });
   checkShape(hops);
@@ -148,5 +148,54 @@ test('AGENT HOPS: the card sample never comes back whole in any hop, including t
     }
     const ran = await lab.send('POST', '/api/agent', { message: `Run this prompt: my card is ${card()}` });
     assert.ok(ran.json.hops[0].request.body.message.startsWith('Run this prompt: my card is'), 'the request is shown, masked');
+  } finally { await lab.close(); }
+});
+
+test('AGENT HOPS: an inspector that did not answer is never drawn as a green inspection; fail closed says the refusal is the gateway\'s setting', async () => {
+  const lab = await startLab();
+  try {
+    const r = await lab.send('POST', '/api/agent', { message: 'Run inspector-unreachable-closed-vs-open' });
+    const inspections = r.json.hops.filter((h) => h.to === 'Inspector' && h.verdict !== 'skip');
+    const closed = inspections.find((h) => /failed closed/.test(h.title));
+    const open = inspections.find((h) => /failed open/.test(h.title));
+    assert.ok(closed && open, inspections.map((h) => h.title).join(' | '));
+    assert.equal(closed.verdict, 'deny');
+    assert.match(closed.note, /fail-closed setting, not an inspector finding/);
+    assert.notEqual(open.verdict, 'ok'); assert.notEqual(open.verdict, 'deny');
+    assert.match(open.fact, /no answer.*let the call through/i);
+    for (const h of [closed, open]) assert.ok(h.title.length <= 60 && !codeLike(h.title));
+  } finally { await lab.close(); }
+});
+
+test('AGENT HOPS: a step that did not run comes after every step that ran (demo-hop/1)', async () => {
+  const lab = await startLab();
+  try {
+    const ws = { 'x-workspace': 'no-inspector' };
+    assert.equal((await lab.send('PUT', '/api/key', { inspector: null }, ws)).status, 200);
+    let skipped = 0;
+    for (const message of ['Run this prompt: hello there', 'Run clean-prompt-passes']) {
+      const { hops } = (await lab.send('POST', '/api/agent', { message }, ws)).json;
+      const firstSkip = hops.findIndex((h) => h.verdict === 'skip');
+      if (firstSkip >= 0) skipped += 1;
+      if (firstSkip >= 0) assert.ok(hops.slice(firstSkip).every((h) => h.verdict === 'skip'), `${message}: ${hops.map((h) => `${h.n}:${h.verdict}`).join(' ')}`);
+    }
+    assert.ok(skipped > 0, 'a key with no inspector skips its inspections');
+  } finally { await lab.close(); }
+});
+
+test('AGENT HOPS: a Real inspection is a deny only when the observed verdict is refused', () => {
+  const run = (inspection, status = 200) => agentHops({ message: 'x', status: 200, language: { ran: true, ok: true, assistantText: null }, body: { source: 'real', actions: [{ tool: 'run_prompt', ok: true, outcome: 'response', runId: 'r', source: 'real', run: { lane: 'inspector', source: 'real', status, findings: [], inspection } }] } }).find((h) => h.kind === 'real-inspection');
+  assert.equal(run({ observed: true, value: 'deny', outcome: 'refused' }).verdict, 'deny');
+  assert.equal(run({ observed: true, value: 'allow', outcome: 'allowed' }).verdict, 'ok');
+  // A word in some other field is not a verdict.
+  assert.equal(run({ observed: true, value: 'allow', outcome: 'allowed', statement: 'nothing was blocked' }).verdict, 'ok');
+  assert.equal(run({ observed: false, unknown: true }).verdict, 'error');
+});
+
+test('AGENT HOPS: your request is drawn as the server received it, and says it is a reconstruction', async () => {
+  const lab = await startLab();
+  try {
+    const { hops } = (await lab.send('POST', '/api/agent', { message: 'Run the clean scenario' })).json;
+    assert.match(hops[0].note, /reconstruct/i);
   } finally { await lab.close(); }
 });
