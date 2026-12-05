@@ -53,6 +53,12 @@ test('AGENT HOPS: the advisory suggestion draws the request, the reading, each t
     }
     assert.equal(answers[0].response.status, 200); assert.equal(answers[0].verdict, 'ok');
     assert.ok(answers[1].response.status >= 400); assert.equal(answers[1].verdict, 'deny', 'a 4xx is never ok');
+    // The model behind the AI Gateway is its own lane, never the agent's model; a step title stays short enough for a diagram label.
+    assert.ok(hops.some((h) => h.kind === 'model-call' && h.to === 'Model'));
+    assert.ok(hops.every((h) => h.to !== 'llm'), 'a Mock turn has no agent model');
+    assert.ok(hops.every((h) => h.title.length <= 60), 'titles fit a diagram label');
+    const scenario = hops.find((h) => h.title === 'Run the scenario');
+    assert.match(scenario.fact, /Authority advisory/);
     const inspections = hops.filter((h) => h.to === 'Inspector');
     assert.ok(inspections.length >= 2 && inspections.every((h) => h.request?.url && Number.isInteger(h.response?.status)));
     assert.ok(hops.some((h) => h.to === 'Inspector' && h.verdict === 'deny'), 'the enforcing inspection is a deny');

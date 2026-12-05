@@ -67,7 +67,7 @@ export function decisionOf(turn, hops) {
 // this lab has neither, so it does not offer them.
 const VIEWS = ["sequence", "reel", "flow"];
 const CAST = [{ id: "page", label: "This page" }, { id: "agent", label: "Demo agent" }, { id: "lab", label: "Lab server (holds the key)" },
-  { id: "privilege", label: "AI Gateway" }, { id: "Inspector", label: "Inspector" }, { id: "llm", label: "Model" }];
+  { id: "privilege", label: "AI Gateway" }, { id: "Inspector", label: "Inspector" }, { id: "Model", label: "Model" }];
 
 function Action({ action }) {
   const detail = action.tool === "configure_key" ? `${action.key?.inspector} · ${action.key?.authority} · fail ${action.key?.failMode} · timeout ${action.key?.timeoutMs} ms`
