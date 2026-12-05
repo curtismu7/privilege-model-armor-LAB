@@ -13,6 +13,9 @@ describe("Real lanes UI", () => {
   it("actual server lane status, result view and snippets contain no virtual key", async () => {
     const user = await h.mount({ page: "gemini", env: geminiEnv, overrides: { "/api/gemini-live": () => jsonResponse(200, liveResult) } });
     await screen.findByTestId("real-gemini"); expect(text("real-gemini-reason")).toContain("gateway.invalid/owner-route"); expect(screen.getByTestId("live-run")).toBeDisabled();
+    // One red button per view: in Real the Real session's button is the primary action; the Mock-only one is not.
+    expect(document.querySelectorAll("button.primary")).toHaveLength(1);
+    expect(screen.getByTestId("real-live-run")).toHaveClass("primary");
     await user.click(screen.getByTestId("real-live-none")); await user.click(screen.getByTestId("real-live-run")); await screen.findByTestId("real-live-result"); expect(text("real-live-message")).toContain("0 turns completed");
     await user.click(screen.getByTestId("real-snippets-tab")); await waitFor(() => expect(text("snippets")).toContain("createRealLanes")); expect(text("snippets")).toContain("No setupComplete"); expect(document.body.textContent).not.toContain(KEY);
   });

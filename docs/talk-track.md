@@ -6,7 +6,7 @@
 
 ## Before you start
 
-Start with the distinction on the Inspector and Demo agent pages: **Model Armor inspects content and supplies findings; it does not decide what the agent may do.** In this lab, the LLM key's policy decides what a finding does. Enforcing blocks a call with a finding. Advisory logs the finding and the call continues. Neither the inspector nor the model makes that policy choice. A blocked prompt never reaches the model; a blocked response was produced but is withheld.
+Start with the distinction on the Demo agent and Inspector pages: **Model Armor inspects content and supplies findings; it does not decide what the agent may do.** In this lab, the LLM key's policy decides what a finding does. Enforcing blocks a call with a finding. Advisory logs the finding and the call continues. Neither the inspector nor the model makes that policy choice. A blocked prompt never reaches the model; a blocked response was produced but is withheld.
 
 Then say what is sourced and what is not. The only claims taken from the 2026-11-21 release notes are these: a key can use an external inspector in AI Guard, a key has one, and an authority setting can hold it advisory. Everything else on the screen is this lab's own model and is labelled UNVERIFIED. The Model Armor on this page is a deterministic local stub, not Google Cloud Model Armor, and its rules do not demonstrate Google's detection behavior. Open with the MOCK modal and read its line aloud before you press Got it.
 
@@ -64,7 +64,7 @@ Ask for two inspectors in one request. It is refused with a named error and the 
 
 ## Demo agent
 
-Open Demo agent and first ask what Model Armor does. The answer repeats the separation of findings from the key's policy and names the stub. Then choose the advisory-versus-enforcing suggestion. Show the three actions: configure the saved teaching key, run the isolated advisory pair, and explain. Every action is shown with its actual run ID, and Open result takes you to the ordinary Inspector findings and evidence. In Mock the language is a small deterministic command parser, not an LLM. In Real only the owner-configured agent route proposes the same bounded tools. Do not ask for an arbitrary task: unknown requests are refused, and provider failure never falls back to a Mock answer.
+The lab opens on Demo agent. First ask what Model Armor does (the first Try one chip). The answer repeats the separation of findings from the key's policy and names the stub. Then pick Show advisory versus enforcing. On the right, walk the steps: the key change, the advisory call through the AI Gateway that is answered, then the enforcing one that is refused, each with its inspection. Under the evidence every action is listed with its actual run ID, and Open run in Inspector takes you to the ordinary Inspector findings and evidence. Words the agent cannot act on come back as its question, and nothing runs. In Mock the language is a small deterministic command parser, not an LLM. In Real only the owner-configured agent route proposes the same bounded tools. Do not ask for an arbitrary task: unknown requests are refused, and provider failure never falls back to a Mock answer.
 
 ## Gemini Live path
 

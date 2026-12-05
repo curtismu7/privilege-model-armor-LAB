@@ -148,7 +148,7 @@ function Gemini({ data, lab }) {
 
   return (
     <div className="stack">
-      {lab.source === "real" ? <RealGeminiSession lab={lab} config={g.real} /> : null}
+      {lab.source === "real" && <RealGeminiSession lab={lab} config={g.real} />}
       <Card tone="lesson" kicker="Gemini Live (WebSocket)" title="Authenticated, model-controlled, metered and audited: and not inspected" testId="gemini-intro">
         <p>A Gemini Live session is one WebSocket through the gateway instead of one HTTP call. The gateway still knows who is calling (the virtual key), which model they may use, what each turn cost and what happened, turn by turn. What it does not do on this path is look at the content: <Chip state="warn" wrap testId="no-inspection-chip">no content inspection on this path</Chip>. The inspector on the key, which blocks an injection over HTTP, does not run here.</p>
         <p className="muted">{lab.source === "real" ? "Real turns use the independent lane above; this card and every scenario and control below are still the offline learning Mock. A Real response is observed wire evidence, not a product log." : "Mock only: no Google service, no Gemini model and no WebSocket is called. Everything the deck says about this path is Ping's claim and UNVERIFIED on our tenant; every number and status below is this lab's own."}</p>
@@ -185,7 +185,11 @@ function Gemini({ data, lab }) {
             <button type="button" onClick={() => setTurnsText(`${CLEAN}\n${INJECTION}`)} data-testid="turns-both">Clean, then injection</button>
             <button type="button" onClick={() => setTurnsText("")} data-testid="turns-none">No turns</button>
           </div>
-          <div className="controls"><button type="button" className="primary" onClick={run} disabled={busy || problems.length > 0 || lab.source === "real"} data-testid="live-run">{lab.source === "real" ? "Mock only: switch to Mock" : "Open the session"}</button></div>
+          {/* One red button per view: in Real the Real session's button above is the primary action, and this Mock-only one is off. */}
+          <div className="controls">
+            {lab.source === "real" && <button type="button" disabled data-testid="live-run">Mock only: switch to Mock</button>}
+            {lab.source === "mock" && <button type="button" className="primary" onClick={run} disabled={busy || problems.length > 0} data-testid="live-run">Open the session</button>}
+          </div>
           {problems.map((m) => <p key={m} className="field-error" role="alert" data-testid="live-problem">{visible(m)}</p>)}
           {error && <p className="field-error" role="alert" data-testid="live-error">The lab refused this request: {visible(error)}</p>}
         </section>
