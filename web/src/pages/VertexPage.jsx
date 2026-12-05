@@ -121,7 +121,7 @@ function Vertex({ data }) {
           <h2 className="card__title">Role of the service account, then a prompt</h2>
           <fieldset className="fieldset keyfield" data-testid="vertex-roles">
             <legend>Role bound to the attached service account</legend>
-            <div className="seg" role="group" aria-label="Role bound to the service account">
+            <div className="controls" role="group" aria-label="Role bound to the service account">
               {x.roles.map((r) => <button key={r} type="button" aria-pressed={role === r} onClick={() => setRole(r)} data-testid={`vertex-role-${r.replace(/[^a-z]+/gi, "-")}`}>{r}</button>)}
             </div>
             <p className="muted">{ROLE_TEXT[role]}</p>
@@ -130,11 +130,11 @@ function Vertex({ data }) {
             <textarea rows={4} value={prompt} onChange={(e) => setPrompt(e.target.value)} maxLength={x.maxPromptChars + 1000} data-testid="vertex-prompt" aria-invalid={tooLong || empty || undefined} />
           </label>
           <p className={tooLong ? "field-error" : "muted"} data-testid="vertex-count" role={tooLong ? "alert" : undefined}>{prompt.length} of {x.maxPromptChars} characters{tooLong ? ": too long, the gateway refuses it before any inspection" : ""}</p>
-          <div className="seg" role="group" aria-label="Sample prompts">
+          <div className="controls" role="group" aria-label="Sample prompts">
             <button type="button" onClick={() => setPrompt(CLEAN)} data-testid="vertex-sample-clean">Clean</button>
             <button type="button" onClick={() => setPrompt(INJECTION)} data-testid="vertex-sample-injection">Injection</button>
           </div>
-          <div className="seg"><button type="button" className="primary" onClick={run} disabled={busy || empty || tooLong} data-testid="vertex-run">Call Vertex AI</button>{empty && <span className="muted" data-testid="vertex-empty-hint">Type a prompt to run.</span>}</div>
+          <div className="controls"><button type="button" className="primary" onClick={run} disabled={busy || empty || tooLong} data-testid="vertex-run">Call Vertex AI</button>{empty && <span className="muted" data-testid="vertex-empty-hint">Type a prompt to run.</span>}</div>
           {error && <p className="field-error" role="alert" data-testid="vertex-error">The lab refused this request: {visible(error)}</p>}
         </section>
         <div className="stack">

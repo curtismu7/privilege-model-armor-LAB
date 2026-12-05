@@ -2,8 +2,6 @@ import { useEffect, useState } from "react";
 import TopMenu, { applyFontSize } from "./top-menu/TopMenu.jsx";
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
 import AboutDialog from "./about/AboutDialog.jsx";
-import ModeToggle from "./components/ModeToggle.jsx";
-import ShelfLink from "./components/ShelfLink.jsx";
 import ModeModal from "./mode-modal/ModeModal.jsx";
 import PresenterSay from "./components/PresenterSay.jsx";
 import useLab from "./hooks/useLab";
@@ -17,14 +15,16 @@ import LimitsPage from "./pages/LimitsPage.jsx";
 import { visible } from "./safeText";
 import { pageFromHash, shortcutTarget } from "./nav.js";
 
+// The agent chat is the first tab and the page the lab opens on (final UI standard criterion 21; owner 2026-12-05: the chat is the primary driver).
+// `short` is the label a narrow bar shows; the full name stays the accessible name.
 export const PAGES = [
+  { id: "agent", label: "Demo agent", short: "Agent", View: AgentPage },
   { id: "inspector", label: "Inspector", View: InspectorPage },
-  { id: "agent", label: "Demo agent", View: AgentPage },
-  { id: "gemini", label: "Gemini Live", View: GeminiPage },
-  { id: "vertex", label: "Vertex AI", View: VertexPage },
+  { id: "gemini", label: "Gemini Live", short: "Gemini", View: GeminiPage },
+  { id: "vertex", label: "Vertex AI", short: "Vertex", View: VertexPage },
   { id: "diagram", label: "Diagram", View: DiagramPage },
-  { id: "stories", label: "Stories and talk track", View: StoriesPage },
-  { id: "limits", label: "Limits (UNVERIFIED)", View: LimitsPage },
+  { id: "stories", label: "Stories and talk track", short: "Stories", View: StoriesPage },
+  { id: "limits", label: "Limits (UNVERIFIED)", short: "Limits", View: LimitsPage },
 ];
 // The Real-or-mock modal reports actual mode. Availability is independent per Real lane and scenarios always stay Mock.
 export const MODE_LINES = {
@@ -34,7 +34,7 @@ export const MODE_LINES = {
 // One line per page above the content.
 const PAGE_INTRO = {
   inspector: "The key holds one external inspector and an authority cap. Model Armor supplies inspection findings; the key’s authority and failure policy determine what the modeled gateway does with them. Run a scenario or your own prompt, then examine the decision, findings, call path and evidence left behind.",
-  agent: "Drive the existing demo with bounded requests. The agent can explain or propose tools; the server validates and performs them. Every action and its evidence source are shown, and a Real failure never becomes a Mock success.",
+  agent: (cast) => `${cast?.castBrand && cast?.castApp ? `${visible(cast.castBrand)} runs ${visible(cast.castApp)} through one LLM key with Model Armor on it. ` : ""}Ask the demo agent in your own words or pick a prompt: it can explain Model Armor, change the key, run a scenario or your own prompt. The lab validates and runs every action, and the evidence on the right shows each call. A Real failure never becomes a Mock success.`,
   gemini: "A Gemini Live session over a WebSocket: the gateway authenticates the virtual key, controls the model, meters and audits each turn, and does not inspect the content. Run a scenario or open your own session.",
   vertex: "A key with no stored credential: the gateway's attached service account reaches Vertex AI, and policy and accounting still apply. Run a scenario or make your own call.",
   diagram: "The flow from the app through AI Guard to the key's inspector, drawn from diagram-studio data. Drag the boxes, Simulate the arrows, Reset puts everything back.",
@@ -80,36 +80,64 @@ export default function App() {
     setResetMsg(ok ? "Reset: the key is back to its default inspector, enforcing and failing closed, the lab clock is at zero, the last run is cleared and the diagram is back in place." : "Reset failed on the server; the view was reloaded.");
   };
 
+  // A tab picked in the phone menu closes the menu: TopMenu owns the sheet, so press its own button, which also takes the focus.
+  const closeMenuOnTab = (event) => {
+    if (!event.target.closest(".sheet > .sheet__nav a[href]")) return;
+    const button = document.querySelector('[data-testid="menu-button"]');
+    button?.click();
+    button?.focus();
+  };
+
   const { source, story, info } = lab;
+  // The tabs are drawn twice: in the bar, and again in the phone menu sheet (TopMenu's children). A narrow bar shows the short label; the name stays full.
+  const tabLinks = PAGES.map((p) => (
+    <a key={p.id} href={`#${p.id}`} aria-label={p.short ? p.label : undefined} title={p.short ? p.label : undefined} aria-current={page === p.id ? "page" : undefined} onClick={(e) => { e.preventDefault(); select(p.id); }}>
+      <span className={p.short ? "nav-label__full" : undefined}>{p.label}</span>
+      {p.short && <span className="nav-label__short" aria-hidden="true">{p.short}</span>}
+    </a>
+  ));
+  // Until the server has answered, no mode is claimed and Real is not offered.
+  const realOff = info ? info.realAvailable === false : false;
+  const realWhy = info?.realReason || "Real is not available. Mock keeps working.";
+  const verticals = story ? story.verticals.map((v) => v.id) : ["airlines"];
+  const vertical = lab.vertical || story?.vertical || "airlines";
   const View = PAGES.find((p) => p.id === page).View;
   const sc = lab.last?.scenario ? story?.stories.find((s) => s.scenario === lab.last.scenario.id) : null;
   const say = !story ? [] : page === "inspector" ? story.talkTrack.filter((x) => x.id === (sc ? sc.id : "before-you-start")) : story.talkTrack.filter((x) => (PRESENTER_TALK[page] || []).includes(x.id));
 
   return (
     <div className={`app${presenter ? " app--presenter" : ""}`}>
-      <header className="shell-bar">
+      <header className="shell-bar" onClick={closeMenuOnTab}>
         <span className="shell-brand">
           <span className="shell-logo" aria-hidden="true">PMA</span>
-          <h1>{visible(story?.name || "Privilege Model Armor LAB")}</h1>
-          {source && <span className="shell-badge" data-testid="mode" title={source === "real" ? "Real: only configured gateway lanes make calls; scenarios stay Mock" : "Mock: nothing leaves this machine"}>{source === "real" ? "Real" : "Mock"}</span>}
+          <h1 title={visible(story?.name || "Privilege Model Armor LAB")}>{visible(story?.name || "Privilege Model Armor LAB")}</h1>
+          {source && <span className="mode-chip" data-mode={source} data-testid="mode" title={source === "real" ? "Real: only configured gateway lanes make calls; scenarios stay Mock" : "Mock: nothing leaves this machine"}>{source === "real" ? "Real" : "Mock"}</span>}
         </span>
-        <nav className="shell-nav" aria-label="Lab sections">
-          {PAGES.map((p) => <a key={p.id} href={`#${p.id}`} aria-current={page === p.id ? "page" : undefined} onClick={(e) => { e.preventDefault(); select(p.id); }}>{p.label}</a>)}
-        </nav>
+        <nav className="shell-nav shell-bar__nav" aria-label="Lab sections">{tabLinks}</nav>
         <TopMenu
-          vertical={{ value: lab.vertical || "", onChange: lab.setVertical, options: story ? story.verticals.map((v) => v.id) : [] }}
+          // Rule 19: the server decides what a mode switch does (POST /api/mode with exactly { source }); Real is offered only when a Real lane is configured.
+          mode={{ value: source || "", onChange: lab.switchMode, realAvailable: Boolean(info) && !realOff, realHint: realOff ? realWhy : "Real: only the configured inspector, Gemini and demo-agent lanes call out (owner-run); scenarios stay Mock", realHintAlways: true }}
+          vertical={{ value: vertical, onChange: lab.setVertical, options: verticals }}
           theme={{ value: theme, onChange: pickTheme }}
           fontSize={{ value: fontStep, onChange: setFontStep }}
-          present={{ active: presenter, onToggle: () => setPresenter((v) => !v), label: "Presenter (P)" }}
+          present={{ active: presenter, onToggle: () => setPresenter((v) => !v) }}
           talkTrack={{ active: talkOpen, onToggle: () => setTalkOpen((v) => !v) }}
+          shelf
           help={{ href: "https://github.com/curtismu7/privilege-model-armor-LAB#readme" }}
           version={info?.version ? `v${info.version}` : null}
           onVersion={() => setAboutOpen((v) => !v)}
           onReset={reset}
-          extra={<ModeToggle source={source || "mock"} info={info} onSwitch={lab.switchMode} />}
         >
-          <ShelfLink />
+          <div className="sheet__nav" aria-label="Menu sections">
+            {tabLinks}
+            <label className="sheet__vertical">Vertical
+              <select aria-label="Vertical menu" data-testid="sheet-vertical-select" value={vertical} onChange={(e) => lab.setVertical(e.target.value)}>
+                {verticals.map((v) => <option key={v} value={v}>{v}</option>)}
+              </select>
+            </label>
+          </div>
         </TopMenu>
+        {realOff && <span className="sr-only" id="real-reason" data-testid="real-reason">{realWhy}</span>}
       </header>
       <main className="page">
         {lab.forgotten && (
@@ -126,13 +154,13 @@ export default function App() {
           </div>
         )}
         <p className={resetMsg ? "reset-note" : "sr-only"} role="status" aria-live="polite" data-testid="reset-note">{resetMsg}</p>
-        {!presenter && <div className="page-head"><p className="head__intro" data-testid="head-intro">{page === "inspector" && story?.cast?.castBrand ? `${visible(story.cast.castBrand)} runs ${visible(story.cast.castApp)} through one LLM key. ${PAGE_INTRO.inspector}` : PAGE_INTRO[page]}</p></div>}
+        {!presenter && <div className="page-head"><p className="head__intro" data-testid="head-intro">{page === "inspector" && story?.cast?.castBrand ? `${visible(story.cast.castBrand)} runs ${visible(story.cast.castApp)} through one LLM key. ${PAGE_INTRO.inspector}` : typeof PAGE_INTRO[page] === "function" ? PAGE_INTRO[page](story?.cast) : PAGE_INTRO[page]}</p></div>}
         {presenter && <PresenterSay say={say} heading={null} />}
         <div id={`panel-${page}`}>
           {lab.error && !story ? null : !story || !info ? <p className="muted" role="status">Loading...</p> : <View key={`${page}-${lab.epoch}`} lab={lab} />}
         </div>
       </main>
-      <ModeModal mode={source || null} lines={MODE_LINES} storageKey="pma-mode" />
+      <ModeModal mode={info ? source : null} lines={MODE_LINES} storageKey="pma-mode" />
       <AboutDialog isOpen={aboutOpen} onClose={() => setAboutOpen(false)} info={info} version={info?.version ? `v${info.version}` : ""} />
       <TalkTrackDialog isOpen={talkOpen} onClose={() => setTalkOpen(false)} talk={story?.talkTrack ?? []} />
     </div>

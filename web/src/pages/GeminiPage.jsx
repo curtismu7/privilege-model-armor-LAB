@@ -162,7 +162,7 @@ function Gemini({ data, lab }) {
           <h2 className="card__title">Open a session and send turns</h2>
           <fieldset className="fieldset keyfield" data-testid="live-keystate">
             <legend>Virtual key</legend>
-            <div className="seg" role="group" aria-label="Virtual key">
+            <div className="controls" role="group" aria-label="Virtual key">
               {g.keyStates.map((k) => <button key={k} type="button" aria-pressed={keyState === k} onClick={() => setKeyState(k)} data-testid={`live-keystate-${k}`}>{k}</button>)}
             </div>
             <p className="muted">{KEY_TEXT[keyState]}</p>
@@ -170,7 +170,7 @@ function Gemini({ data, lab }) {
           <label>Model asked for (up to {g.maxModelChars} characters)
             <input type="text" value={model} onChange={(e) => setModel(e.target.value)} maxLength={g.maxModelChars + 40} data-testid="live-model-input" aria-invalid={model.length > g.maxModelChars || !model.trim() || undefined} />
           </label>
-          <div className="seg" role="group" aria-label="Sample models">
+          <div className="controls" role="group" aria-label="Sample models">
             <button type="button" onClick={() => setModel(g.allowedModels[0])} data-testid="model-allowed">On the key's list</button>
             <button type="button" onClick={() => setModel(g.otherModel)} data-testid="model-other">Off the list</button>
             <button type="button" onClick={() => setModel("<b>gemini</b>‮-live-with-a-very-long-and-odd-model-name")} data-testid="model-odd">An odd name</button>
@@ -179,13 +179,13 @@ function Gemini({ data, lab }) {
             <textarea rows={4} value={turnsText} onChange={(e) => setTurnsText(e.target.value)} data-testid="live-turns-input" aria-invalid={turns.length > g.maxTurns || longest > g.maxTurnChars || undefined} />
           </label>
           <p className="muted" data-testid="live-turn-count">{turns.length} turn{turns.length === 1 ? "" : "s"} of {g.maxTurns}{turns.length === 0 ? ": an empty session opens and closes with nothing metered" : ""}</p>
-          <div className="seg" role="group" aria-label="Sample turns">
+          <div className="controls" role="group" aria-label="Sample turns">
             <button type="button" onClick={() => setTurnsText(CLEAN)} data-testid="turns-clean">Clean</button>
             <button type="button" onClick={() => setTurnsText(INJECTION)} data-testid="turns-injection">Injection</button>
             <button type="button" onClick={() => setTurnsText(`${CLEAN}\n${INJECTION}`)} data-testid="turns-both">Clean, then injection</button>
             <button type="button" onClick={() => setTurnsText("")} data-testid="turns-none">No turns</button>
           </div>
-          <div className="seg"><button type="button" className="primary" onClick={run} disabled={busy || problems.length > 0 || lab.source === "real"} data-testid="live-run">{lab.source === "real" ? "Mock only: switch to Mock" : "Open the session"}</button></div>
+          <div className="controls"><button type="button" className="primary" onClick={run} disabled={busy || problems.length > 0 || lab.source === "real"} data-testid="live-run">{lab.source === "real" ? "Mock only: switch to Mock" : "Open the session"}</button></div>
           {problems.map((m) => <p key={m} className="field-error" role="alert" data-testid="live-problem">{visible(m)}</p>)}
           {error && <p className="field-error" role="alert" data-testid="live-error">The lab refused this request: {visible(error)}</p>}
         </section>

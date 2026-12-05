@@ -25,7 +25,7 @@ export default function RealGeminiSession({ lab, config }) {
       <p data-testid="real-gemini-reason">{visible(config.reason || `${config.protocol} to ${config.via}`)}</p>
       <p className="muted">Mock scenarios and the mock key-state controls below are unchanged. This lane accepts turns only and never substitutes a mock session. Inspector configuration does not imply Live content inspection.</p>
     </Card>
-    <div className="seg" role="tablist" aria-label="Real Gemini views">
+    <div className="controls" role="tablist" aria-label="Real Gemini views">
       <button type="button" role="tab" aria-selected={tab === "session"} onClick={() => setTab("session")} data-testid="real-session-tab">Session</button>
       <button type="button" role="tab" aria-selected={tab === "snippets"} onClick={showSnippets} data-testid="real-snippets-tab">Snippets</button>
     </div>
@@ -35,7 +35,7 @@ export default function RealGeminiSession({ lab, config }) {
       <section className="card"><p className="kicker">Real turns</p><h2 className="card__title">Open, send bounded turns, receive events</h2>
         <label>Turns (one per line)<textarea rows={4} value={text} onChange={(e) => setText(e.target.value)} maxLength={(config.limits?.maxTurnChars || 2000) * (config.limits?.maxTurns || 10) + 20} data-testid="real-live-turns" /></label>
         <p className="muted">{turns.length} turns; model is configured on the server. Up to {config.limits?.maxTurnChars || 2000} characters each and {config.limits?.timeoutMs || 20000} ms total.</p>
-        <div className="seg"><button type="button" onClick={() => setText(SAMPLE)}>Sample</button><button type="button" onClick={() => setText("")} data-testid="real-live-none">No turns</button><button type="button" className="primary" disabled={busy || !config.available || turns.length > (config.limits?.maxTurns || 10) || turns.some((t) => t.length > (config.limits?.maxTurnChars || 2000))} onClick={run} data-testid="real-live-run">Open Real session</button></div>
+        <div className="controls"><button type="button" onClick={() => setText(SAMPLE)}>Sample</button><button type="button" onClick={() => setText("")} data-testid="real-live-none">No turns</button><button type="button" className="primary" disabled={busy || !config.available || turns.length > (config.limits?.maxTurns || 10) || turns.some((t) => t.length > (config.limits?.maxTurnChars || 2000))} onClick={run} data-testid="real-live-run">Open Real session</button></div>
         {error && <p className="field-error" role="alert" data-testid="real-live-error">{visible(error)}</p>}
       </section>
       <div className="stack">{!result ? <Card tone="neutral" title="No Real session yet" testId="real-live-empty"><p>The actual upgrade failure or opened session appears here. Only returned text, events and usage are shown.</p></Card> : <>

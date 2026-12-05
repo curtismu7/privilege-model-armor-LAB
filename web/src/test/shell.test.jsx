@@ -6,7 +6,7 @@ import { jsonResponse } from "./harness.js";
 import { nav, screen, text, useLabHarness, waitFor, within } from "./util.jsx";
 
 const h = useLabHarness();
-const PAGES = ["Inspector", "Gemini Live", "Vertex AI", "Diagram", "Stories and talk track", "Limits (UNVERIFIED)"];
+const PAGES = ["Demo agent", "Inspector", "Gemini Live", "Vertex AI", "Diagram", "Stories and talk track", "Limits (UNVERIFIED)"];
 
 describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
   it("the default Inspector page names the customer in its intro; another pack shows its own brand", async () => {
@@ -58,7 +58,10 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
     expect(text("mode")).toBe("Mock");
     expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
     const real = screen.getByTestId("mode-real");
-    expect(real).toBeDisabled();
+    // The shared Mode control keeps a locked Real focusable (aria-disabled, with the reason as its title); pressing it asks nothing.
+    expect(real).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(real);
+    expect(h.lab.calls.filter((c) => c.path === "/api/mode" && c.method === "POST")).toHaveLength(0);
     const info = await h.lab.json("/api/info");
     expect(real).toHaveAttribute("title", info.realReason);
     expect(text("real-reason")).toBe(info.realReason);
@@ -71,6 +74,7 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
     const user = await h.mount({ overrides: { "/api/info": async (_init, _u, go) => { const r = await go(); return jsonResponse(200, { ...(await r.json()), realAvailable: true }); } } });
     const real = screen.getByTestId("mode-real");
     expect(real).not.toBeDisabled();
+    expect(real).not.toHaveAttribute("aria-disabled", "true");
     await user.click(real);
     await waitFor(() => expect(screen.getByTestId("mode-error-banner")).toHaveTextContent(/PMA_LLM_GATEWAY_URL/));
     expect(text("mode")).toBe("Mock");

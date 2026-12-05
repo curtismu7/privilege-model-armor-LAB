@@ -20,7 +20,7 @@ export function patchFor(draft) {
 const Pick = ({ id, label, options, value, onChange, text, testId }) => (
   <fieldset className="fieldset keyfield" data-testid={testId}>
     <legend>{label}</legend>
-    <div className="seg" role="group" aria-label={label}>
+    <div className="controls" role="group" aria-label={label}>
       {options.map((o) => <button key={o} type="button" aria-pressed={value === o} onClick={() => onChange(o)} data-testid={`${testId}-${o}`}>{o}</button>)}
     </div>
     <p className="muted" data-testid={`${testId}-text`}>{text[value]}</p>
@@ -42,7 +42,7 @@ export default function KeyPanel({ view, info, draft, setDraft, onSave, saving, 
 
       <fieldset className="fieldset keyfield" data-testid="key-inspector">
         <legend>Inspector</legend>
-        <div className="seg" role="group" aria-label="Inspector">
+        <div className="controls" role="group" aria-label="Inspector">
           {info.inspectors.map((i) => <button key={i.id} type="button" aria-pressed={draft.inspector === i.id} onClick={() => set({ inspector: i.id, inspectorState: draft.inspector === i.id ? draft.inspectorState : "healthy" })} data-testid={`key-inspector-${i.id}`}>{visible(i.label)}</button>)}
           <button type="button" aria-pressed={!draft.inspector} onClick={() => set({ inspector: "" })} data-testid="key-inspector-none">No inspector</button>
         </div>
@@ -66,7 +66,7 @@ export default function KeyPanel({ view, info, draft, setDraft, onSave, saving, 
         </select>
       </label>
 
-      <div className="seg">
+      <div className="controls">
         <button type="button" className="primary" onClick={onSave} disabled={saving || problems.length > 0} data-testid="key-save">Apply to the key</button>
         {dirty ? <Chip state="warn" testId="key-dirty">unsaved changes</Chip> : <Chip state="ok" testId="key-saved">saved</Chip>}
       </div>

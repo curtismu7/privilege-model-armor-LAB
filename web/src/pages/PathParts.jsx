@@ -38,7 +38,7 @@ export function ScenarioBar({ scenarios, active, busy, onRun, kicker, title }) {
     <section className="card" data-testid="scenarios" aria-label="Scenarios">
       <p className="kicker">{kicker}</p>
       <h2 className="card__title">{title}</h2>
-      <div className="seg" role="group" aria-label="Scenarios">
+      <div className="controls" role="group" aria-label="Scenarios">
         {scenarios.map((s) => <button key={s.id} type="button" aria-pressed={active === s.id} disabled={busy} onClick={() => onRun(s.id)} data-testid={`scenario-${s.id}`}>{s.title}</button>)}
       </div>
       {current ? <p data-testid="scenario-summary">{visible(current.story)}</p> : <p className="muted">A scenario runs on a fresh key and a fresh clock and never touches the key on the Inspector page.</p>}

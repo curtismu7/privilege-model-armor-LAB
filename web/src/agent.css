@@ -3,36 +3,22 @@
 .armor-explainer__flow > div { border-top: 1px solid var(--border); padding-top: 8px; min-width: 0; }
 .armor-explainer h3 { display: inline; font-size: 15px; }
 .armor-explainer p { line-height: 1.55; }
-.armor-explainer__truth { margin: 14px 0 0; padding: 10px 12px; border-left: 4px solid var(--status-warn); background: var(--surface-2); }
+.armor-explainer__truth { margin: 14px 0 0; padding: 10px 12px; border: 1px solid var(--status-warn); border-radius: 6px; background: var(--surface-2); }
 .armor-explainer--compact .armor-explainer__flow { margin-top: 6px; }
 .armor-explainer--compact p { font-size: 13px; }
-.agent-console__head { display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: start; }
-.agent-console__head .card__title { font-size: 1.3rem; }
-.agent-suggestions { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); margin: 16px 0; }
-.agent-suggestions button { min-height: 58px; text-align: left; padding: 8px 12px; border-color: var(--border); background: var(--surface-2); }
-.agent-suggestions button:hover { border-color: var(--accent); }
-.agent-composer { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 4px; }
-.agent-composer__row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
-.agent-composer__row textarea { min-height: 76px; resize: vertical; }
-.agent-composer__row .primary { min-height: 44px; }
-.agent-composer > .muted { margin-bottom: 0; }
-.agent-transcript { display: grid; gap: 18px; }
-.agent-turn { display: grid; gap: 8px; }
-.agent-request { justify-self: end; max-width: min(85%, 70ch); padding: 9px 14px; border: 1px solid var(--border); border-radius: 12px 12px 2px 12px; background: var(--surface-2); overflow-wrap: anywhere; }
-.agent-request .kicker { font-size: 11px; }
-.agent-request p { margin: 3px 0; white-space: pre-wrap; }
-.agent-answer { border-top-color: var(--status-ok); }
-.agent-answer--error { border-top-color: var(--status-warn); }
 .agent-answer__meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.agent-answer > p { line-height: 1.6; overflow-wrap: anywhere; }
 .agent-evidence { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 10px; }
 .agent-evidence h3 { font-size: 14px; margin: 0 0 8px; }
 .agent-evidence ol { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 6px; }
-.agent-action { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 10px; align-items: center; border-left: 3px solid var(--accent); background: var(--surface-2); padding: 8px 10px; overflow-wrap: anywhere; }
+.agent-action { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 10px; align-items: center; border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); padding: 8px 10px; overflow-wrap: anywhere; }
 .agent-action > span { font-size: 13px; }
 .agent-action .tag { grid-column: 1 / -1; justify-self: start; }
-.agent-empty { max-width: 75ch; }
 .agent-observed pre { max-height: 18rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 10px; background: var(--surface-2); border-radius: 6px; }
 .agent-observed summary { cursor: pointer; }
 @media (max-width: 900px) { .armor-explainer__flow { grid-template-columns: 1fr; gap: 4px; } .armor-explainer__flow > div { padding-top: 4px; } }
-@media (max-width: 600px) { .agent-composer__row { grid-template-columns: 1fr; } .agent-composer__row .primary { width: 100%; } .agent-request { max-width: 95%; } .agent-action { grid-template-columns: 1fr; } .agent-action .tag { grid-column: 1; } }
+@media (max-width: 600px) { .agent-action { grid-template-columns: 1fr; } .agent-action .tag { grid-column: 1; } }
+
+/* The chip line above the chat and the run detail under the evidence. */
+.agent-lane-line { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.agent-lane-line .muted { margin: 0; }
+.agent-detail { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 10px; display: grid; gap: 8px; min-width: 0; }

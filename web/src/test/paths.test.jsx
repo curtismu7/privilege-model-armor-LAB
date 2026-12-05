@@ -171,7 +171,7 @@ describe("Vertex AI page", () => {
 
   it("the scenario in the address runs on a deliberate navigation", async () => {
     window.location.hash = "#vertex/vertex-policy-still-applies";
-    await h.mount({});
+    await h.mount({ page: null });
     await waitFor(() => expect(text("scenario-card")).toContain("policy still applies"));
   });
 });
