@@ -152,7 +152,10 @@ export default function AgentPage({ lab }) {
     if (t.working) return { id: t.id, you: t.you, working: true, workingNode: <p className="muted" role="status" data-testid="agent-busy">Preparing the response and applying validated actions… Send and the prompts wait while this request runs.</p> };
     const steps = t.key === run.key ? live.shown : t.hops;
     const said = visible(t.answer.assistantText || t.answer.message || "The agent returned no explanation.");
-    const text = t.question ? `${said} Nothing ran: pick a prompt below or name a scenario.` : said;
+    // A request refused before anything ran (busy, the Real agent lane not configured, a refused proposal) says so in the reply: the chat's Send
+    // cannot be disabled in the kit, so the reply and the notice above say why nothing happened.
+    const nothing = !t.ok && !t.answer.actions?.length && !/nothing ran/i.test(said);
+    const text = t.question ? `${said} Nothing ran: pick a prompt below or name a scenario.` : nothing ? `${said} Nothing ran.` : said;
     return {
       id: t.id, you: visible(t.you), who: "Demo agent", text,
       outcome: t.question ? null : t.ok ? null : "ERROR",

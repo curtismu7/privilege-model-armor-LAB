@@ -104,14 +104,22 @@ test('AGENT HOPS: every one of the 11 scenarios run through the agent has well-f
 
 test('AGENT HOPS: text the agent cannot act on is a question, never a run: no hops; a refusal for another reason ends on an error answer', () => {
   assert.deepEqual(agentHops({ message: 'what is the weather', status: 422, body: { error: 'ambiguous_request', message: 'I did not recognize a demo action.', actions: [], source: 'mock' } }), []);
-  const hops = agentHops({ message: 'Run the clean scenario', status: 429, body: { error: 'busy', message: 'Another demo-agent request is running in this workspace.', actions: [], source: 'mock' } });
+  // busy (429) is thrown before the request is read: no reading step is drawn, only your request and the refusal.
+  const hops = agentHops({ message: 'Run the clean scenario', status: 429, body: { error: 'busy', message: 'Another demo-agent request is running in this workspace.', actions: [], source: 'mock' }, language: null });
   checkShape(hops);
+  assert.deepEqual(hops.map((h) => h.kind), ['agent-request', 'agent-reply']);
   assert.equal(hops.at(-1).verdict, 'error');
   assert.equal(hops.at(-1).response.status, 429);
+  // Real and the agent lane unavailable (409): the agent model was never asked.
+  const before = agentHops({ message: 'run clean', status: 409, body: { error: 'agent_not_available', message: 'not configured', actions: [], source: 'real' }, language: null });
+  assert.deepEqual(before.map((h) => h.kind), ['agent-request', 'agent-reply']);
+  // A Mock reading that ran but whose proposal was refused (422 unsupported tool) is drawn as a failed reading.
+  const failed = agentHops({ message: 'x', status: 422, body: { error: 'unsupported_tool', message: 'no', actions: [], source: 'mock' }, language: { ran: true, ok: false } });
+  assert.equal(failed.find((h) => h.kind === 'agent-read').verdict, 'error');
 });
 
 test('AGENT HOPS: a Real turn is labelled real, keeps Mock scenarios mock, and says the lab keeps no copy of the Real request', () => {
-  const hops = agentHops({ message: 'Inspect this', status: 200, body: {
+  const hops = agentHops({ message: 'Inspect this', status: 200, language: { ran: true, ok: true, assistantText: 'Done.' }, body: {
     source: 'real', languageSource: 'pma-agent-json/1', assistantText: 'Done.',
     actions: [{ tool: 'run_prompt', ok: true, outcome: 'response', runId: 'run-1', source: 'real', run: { lane: 'inspector', source: 'real', status: 200, findings: [], inspection: { observed: true, action: 'allow' } } },
       { tool: 'run_scenario', ok: true, scenarioId: 'clean-prompt-passes', runId: 'run-2', source: 'mock', scenario: null }],
@@ -123,7 +131,7 @@ test('AGENT HOPS: a Real turn is labelled real, keeps Mock scenarios mock, and s
   const realCall = hops.find((h) => h.kind === 'real-inspection');
   assert.equal(realCall.source, 'real'); assert.equal(realCall.response.status, 200);
   assert.ok(hops.filter((h) => h.kind === 'tool-call' && h.title.startsWith('Run the scenario')).every((h) => h.source === 'mock'), 'a scenario stays Mock in Real');
-  const failed = agentHops({ message: 'Inspect this', status: 403, body: { source: 'real', error: 'key_rejected', message: 'The inspector gateway answered HTTP 403.', actions: [{ tool: 'run_prompt', ok: false, outcome: 'error', runId: 'run-3', source: 'real', run: { lane: 'inspector', source: 'real', status: 403, error: { code: 'key_rejected', message: 'HTTP 403' } } }] } });
+  const failed = agentHops({ message: 'Inspect this', status: 403, language: { ran: true, ok: true, assistantText: null }, body: { source: 'real', error: 'key_rejected', message: 'The inspector gateway answered HTTP 403.', actions: [{ tool: 'run_prompt', ok: false, outcome: 'error', runId: 'run-3', source: 'real', run: { lane: 'inspector', source: 'real', status: 403, error: { code: 'key_rejected', message: 'HTTP 403' } } }] } });
   checkShape(failed);
   assert.equal(failed.find((h) => h.kind === 'real-inspection').verdict, 'error');
   assert.equal(failed.at(-1).verdict, 'error');

@@ -51,20 +51,22 @@ function realInspectionHop(push, run) {
 }
 
 // One agent turn. status: the HTTP status the visitor's request got; body: the server's reply object for /api/agent.
+// language: whether the reading step really ran ({ ran, ok, assistantText }), or null when the request was refused before it (busy, Real
+// lane not configured): then no reading or model call is drawn, because none happened.
 // A request the agent could not read (422 ambiguous_request) is a question back to the visitor: nothing ran, so there are no hops.
-export function agentHops({ message, status, body = {} }) {
+export function agentHops({ message, status, body = {}, language = null }) {
   if (body.error === 'ambiguous_request' || body.error === 'invalid_request') return [];
   const hops = [];
   const push = (h) => { const hop = { n: hops.length + 1, ...h, mock: h.source === 'mock' }; hops.push(hop); return hop; };
   const real = body.source === 'real';
   const lang = real ? 'real' : 'mock';
   push({ kind: 'agent-request', title: 'Send your request to the demo agent', from: 'page', to: 'agent', verdict: 'ok', source: lang, request: { method: 'POST', url: '/api/agent', headers: { 'content-type': 'application/json' }, body: { message: typeof message === 'string' ? safeShow(message, MAX_AGENT_MESSAGE) : '' } } });
-  if (real) {
-    push({ kind: 'agent-model', title: 'Ask the agent model which tools to use', from: 'agent', to: 'llm', verdict: body.error && !(body.actions || []).length ? 'error' : 'ok', source: 'real',
+  if (language?.ran && real) {
+    push({ kind: 'agent-model', title: 'Ask the agent model which tools to use', from: 'agent', to: 'llm', verdict: language.ok ? 'ok' : 'error', source: 'real',
       request: { text: `No recorded request line: the lab does not keep a copy of the request it sent to the configured agent route (${body.languageSource || 'agent protocol'}).` },
-      response: body.observed ? { status: body.observed.status, body: { text: body.observed.text } } : { body: { assistantText: body.assistantText ?? null } } });
-  } else {
-    push({ kind: 'agent-read', title: 'Read your request with the lab\'s fixed rules', from: 'agent', to: 'agent', verdict: 'ok', source: 'mock', request: null, response: null, fact: 'deterministic parser, not a model', note: 'No API call: the Mock agent reads your words with fixed rules inside the lab.' });
+      response: body.observed && !language.ok ? { status: body.observed.status, body: { text: body.observed.text } } : { body: { assistantText: language.assistantText ?? null } } });
+  } else if (language?.ran) {
+    push({ kind: 'agent-read', title: 'Read your request with the lab\'s fixed rules', from: 'agent', to: 'agent', verdict: language.ok ? 'ok' : 'error', source: 'mock', request: null, response: null, fact: language.ok ? 'deterministic parser, not a model' : 'the request was refused', note: 'No API call: the Mock agent reads your words with fixed rules inside the lab.' });
   }
   for (const a of body.actions || []) {
     const source = a.source === 'real' ? 'real' : 'mock';

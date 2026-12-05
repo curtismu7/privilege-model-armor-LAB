@@ -145,8 +145,12 @@ export function createApp({
   app.post('/api/agent', async (req, res, next) => {
     let busyId = null; let id = null; let source = null;
     const actions = []; let runId = null; let evidenceSource = null; let destination = '#agent';
+    // Whether the reading step (Mock rules or the Real agent model) ran, and what it returned: the evidence draws it only if it did.
+    let language = null;
     // Every answer carries the turn's evidence as demo-hop/1 hops (agentHops.js), built from what this request really did.
-    const answer = (status, body) => res.status(status).json({ ...body, hops: agentHops({ message: typeof req.body?.message === 'string' ? req.body.message : '', status, body }) });
+    const answer = (status, body) => res.status(status).json({ ...body, hops: agentHops({ message: typeof req.body?.message === 'string' ? req.body.message : '', status, body, language }) });
+    // A model that answered keeps its text when a later check refuses the turn.
+    const said = () => (language?.assistantText ? { assistantText: language.assistantText } : {});
     const reply = (extra = {}) => ({ source, languageSource: source === 'real' ? gateway.status().agent.protocol : 'deterministic-parser', actions, runId, evidenceSource, destination, explanation: MODEL_ARMOR_EXPLANATION, ...extra });
     try {
       const message = validateAgentMessage(req.body);
@@ -158,9 +162,11 @@ export function createApp({
       agentBusy.add(id); busyId = id;
       if (source === 'real' && !gateway.status().agent.available) throw new LabError('agent_not_available', gateway.status().agent.reason, 409);
       // Provider proposals are validated wholly, before tools or workspace allocation, including the Real prompt bound and known scenarios.
+      language = { ran: true, ok: false, assistantText: null };
       const proposal = source === 'real'
         ? await gateway.agent(message, { availableTools: ['explain', 'run_scenario', 'configure_key', 'run_prompt', 'reset_demo'], scenarios: SCENARIOS.map((s) => ({ id: s.id, title: s.title })), inspectors: describeInspectors().map((i) => i.id), note: 'Use tools to operate the lab. The lab validates every action. Scenarios and teaching-key controls remain simulated; a run_prompt is Real only if the independent inspector lane answers.' })
         : validateToolCalls(parseMockRequest(message), (s) => s, 'mock');
+      language = { ran: true, ok: true, assistantText: proposal.assistantText ?? null };
       if (gateway.mode.revision() !== revision) throw new LabError('mode_changed', 'The mode changed while the agent prepared its response. No actions were executed.', 409);
       // Pin an already established Real workspace from request start, without creating one for provider validation.
       let ws = source === 'real' && proposal.toolCalls.some((c) => c.tool !== 'reset_demo') ? initialWorkspace : null;
@@ -210,8 +216,8 @@ export function createApp({
       }
       answer(200, reply({ assistantText: proposal.assistantText || describeActions(actions) }));
     } catch (e) {
-      if (actions.length) return answer(e.status || 500, reply({ error: e.code || 'internal_error', message: e instanceof LabError || e instanceof WorkspaceError ? `${e.message} Actions already completed are listed; later actions were not run.` : 'Something went wrong in the lab. Actions already completed are listed; later actions were not run.', stoppedAfter: actions.length }));
-      if (e instanceof LabError) return answer(e.status, reply({ error: e.code, message: e.message, ...(e.observed ? { observed: e.observed } : {}) }));
+      if (actions.length) return answer(e.status || 500, reply({ error: e.code || 'internal_error', message: e instanceof LabError || e instanceof WorkspaceError ? `${e.message} Actions already completed are listed; later actions were not run.` : 'Something went wrong in the lab. Actions already completed are listed; later actions were not run.', stoppedAfter: actions.length, ...said() }));
+      if (e instanceof LabError) return answer(e.status, reply({ error: e.code, message: e.message, ...(e.observed ? { observed: e.observed } : {}), ...said() }));
       return next(e);
     } finally { if (busyId) agentBusy.delete(busyId); }
   });

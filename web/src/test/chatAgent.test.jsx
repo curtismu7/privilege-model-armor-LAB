@@ -156,4 +156,14 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(document.body.textContent).not.toContain('never-render-this-agent-key');
     expect(within(document.body).queryByText(/Demo agent executed/)).not.toBeInTheDocument();
   });
+
+  it('in Real with the agent lane not configured, a sent request says plainly that nothing ran and draws no model call (review B1)', async () => {
+    const user = await h.mount({ page: 'agent', env: { PMA_LLM_GATEWAY_URL: 'https://gateway.example', PMA_LLM_MODEL: 'lab-model', PMA_LLM_VIRTUAL_KEY: 'never-render-this-agent-key', PMA_LLM_INSPECTOR_PATH: '/inspect' } });
+    await screen.findByTestId('agent-unavailable');
+    await send(user, 'Run the clean scenario');
+    expect(lastReply()).toMatch(/Nothing ran/);
+    await waitFor(() => expect(screen.getByTestId('now-line')).toHaveAttribute('data-state', 'stopped'));
+    expect(document.body.textContent).not.toMatch(/Ask the agent model/);
+    expect(document.body.textContent).not.toContain('never-render-this-agent-key');
+  });
 });

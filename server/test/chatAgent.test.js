@@ -414,3 +414,30 @@ test('MOCK AGENT API: the reply says in plain words what was done, never a tool 
     for (const t of [r.json.assistantText]) assert.doesNotMatch(t, /\b[a-z]+_[a-z]+\b/, 'no snake_case tool names');
   } finally { await lab.close(); }
 });
+
+test('AGENT HOPS: a request refused before the language step draws no model call; a model that answered keeps its text when a later check refuses', async () => {
+  // Real lane not configured: 409 before any call to the agent model.
+  const unavailable = await startLab({ env: { PMA_LLM_GATEWAY_URL: 'https://gateway.example', PMA_LLM_MODEL: 'lab-model', PMA_LLM_VIRTUAL_KEY: KEY, PMA_LLM_INSPECTOR_PATH: '/inspect' } });
+  try {
+    const r = await unavailable.send('POST', '/api/agent', { message: 'run clean' });
+    assert.equal(r.status, 409); assert.equal(r.json.error, 'agent_not_available');
+    assert.deepEqual(r.json.hops.map((h) => h.kind), ['agent-request', 'agent-reply'], 'no agent-model hop: the model was never asked');
+    assert.equal(r.json.hops.at(-1).verdict, 'error');
+  } finally { await unavailable.close(); }
+  // The model answered, then the mode changed: the model hop is ok and its text is kept, in the hop and in the reply.
+  let release; const pending = new Promise((resolve) => { release = resolve; });
+  const f = await agentFake(async ({ res }) => { await pending; res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ assistantText: 'I will run the clean scenario.', toolCalls: [{ tool: 'run_scenario', arguments: { scenarioId: 'clean-prompt-passes' } }] })); });
+  const lab = await startLab({ env: envFor(f.url), gatewayTestOverride: OVERRIDE });
+  try {
+    const agent = lab.send('POST', '/api/agent', { message: 'run clean' });
+    while (f.seen.length === 0) await new Promise((r) => setImmediate(r));
+    assert.equal((await lab.send('POST', '/api/mode', { source: 'mock' })).status, 200); release();
+    const r = await agent; assert.equal(r.status, 409, r.text); assert.equal(r.json.error, 'mode_changed');
+    assert.equal(r.json.assistantText, 'I will run the clean scenario.');
+    const model = r.json.hops.find((h) => h.kind === 'agent-model');
+    assert.ok(model, 'the model was asked and answered');
+    assert.equal(model.verdict, 'ok');
+    assert.equal(model.response.body.assistantText, 'I will run the clean scenario.');
+    assert.equal(r.json.hops.at(-1).verdict, 'error');
+  } finally { await lab.close(); await f.close(); }
+});
