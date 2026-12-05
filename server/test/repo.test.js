@@ -18,7 +18,7 @@ const files = () => walk(REPO_ROOT).filter((f) => /\.(js|mjs|json|md|sh|yml|sha2
 // CI workflow files and the shared attribution script name the CI tool's download host or the very strings they hunt: not shipped lab text.
 const labText = () => files().filter((f) => !inGithub(f) && !f.endsWith('check-no-ai-attribution.sh'));
 // Files copied byte for byte from the family's shared components (each pinned by its own test) or from a shared tool: their text is not this lab's.
-const VENDORED = [/web\/src\/(diagram-kit|top-menu|floating-dialog|gateway-trace|run-observability|talk-track)\//, /web\/src\/components\/(JsonPane|jsonpane)/, /web\/src\/standalone-ui\.css$/,
+const VENDORED = [/web\/src\/(diagram-kit|top-menu|floating-dialog|gateway-trace|run-observability|talk-track|agent-run|evidence|error-boundary)\//, /web\/src\/components\/(JsonPane|jsonpane)/, /web\/src\/standalone-ui\.css$/,
   /server\/src\/(gatewayTrace|runObservability|diagramStudioValidate|health)\.js$/, /scripts\/(run-observability-checkPin|check-ui-standard)\./, /docs\/content-pack\.schema\.json$/];
 const own = (f) => !VENDORED.some((re) => re.test(f.split(path.sep).join('/')));
 const OWN_REPO = /^github\.com\/curtismu7\/privilege-model-armor-LAB(?![\w-])/i;
@@ -66,7 +66,9 @@ test('the only dependency is express, and the package says Node 26', () => {
   assert.deepEqual(Object.keys(server.dependencies), ['express']);
   assert.equal(root.engines.node, '>=26');
   assert.deepEqual(root.workspaces, ['server', 'web']);
-  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'web/package.json'), 'utf8')).dependencies).sort(), ['@xyflow/react', 'react', 'react-dom']);
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'web/package.json'), 'utf8')).dependencies).sort(), ['@xyflow/react', 'motion', 'react', 'react-dom']);
+  // motion is pinned exactly: the vendored shared agent-run Flow view animates through diagram-kit/animation (final UI standard §4.6, vetted there).
+  assert.equal(JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'web/package.json'), 'utf8')).dependencies.motion, '14.14.0');
   assert.equal(/node --test test\/\*\.test\.js$/.test(server.scripts.test), true, 'a glob, never a directory');
 });
 
