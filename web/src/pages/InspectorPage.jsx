@@ -91,7 +91,7 @@ export default function InspectorPage({ lab }) {
       <section className="card" data-testid="scenarios" aria-label="Scenarios">
         <p className="kicker">Scenarios</p>
         <h2 className="card__title">Eleven scripted runs, each with a hand-written expected result</h2>
-        <div className="seg" role="group" aria-label="Scenarios">
+        <div className="controls" role="group" aria-label="Scenarios">
           {scenarios.map((s) => <button key={s.id} type="button" aria-pressed={active === s.id} disabled={lab.busy} onClick={() => runScenario(s.id)} data-testid={`scenario-${s.id}`}>{s.title}</button>)}
         </div>
         {activeScenario ? <p data-testid="scenario-summary">{visible(activeScenario.story)}</p> : <p className="muted">A scenario runs on a fresh key and a fresh clock and never touches the key below.</p>}
@@ -111,16 +111,16 @@ export default function InspectorPage({ lab }) {
               <textarea rows={4} value={prompt} onChange={(e) => setPrompt(e.target.value)} data-testid="prompt" maxLength={max + 1000} aria-invalid={tooLong || undefined} />
             </label>
             <p className={tooLong ? "field-error" : "muted"} data-testid="prompt-count" role={tooLong ? "alert" : undefined}>{prompt.length} of {max} characters{tooLong ? ": too long, the gateway refuses it before any inspection" : ""}</p>
-            <div className="seg" role="group" aria-label="Sample prompts">
+            <div className="controls" role="group" aria-label="Sample prompts">
               {SAMPLES.map(([label, text]) => <button key={label} type="button" onClick={() => setPrompt(text)} data-testid={`sample-${label.toLowerCase().replace(/ /g, "-")}`}>{label}</button>)}
             </div>
             <div className="directive" data-testid="directive-help">
               <p className="muted">A scenario can make the model stub misbehave with a lab directive inside the prompt: <code>{"[[lab:reply=<name>]]"}</code>. The model then answers with that canned reply, so the response inspection has something to find. It is a lab feature, not a product feature.</p>
-              <div className="seg" role="group" aria-label="Add a model reply directive">
+              <div className="controls" role="group" aria-label="Add a model reply directive">
                 {lab.info.modelReplyDirectives.map((n) => <button key={n} type="button" onClick={() => setPrompt(`${prompt.replace(/\s*\[\[lab:reply=[a-z-]{1,20}\]\]/g, "").trimEnd()} [[lab:reply=${n}]]`.trim())} data-testid={`directive-${n}`} title={`The model answers with ${DIRECTIVES[n] || n}`}>{`[[lab:reply=${n}]]`}</button>)}
               </div>
             </div>
-            <div className="seg">
+            <div className="controls">
               <button type="button" className="primary" onClick={run} disabled={lab.busy || (lab.source !== "real" && (dirty || keyProblems(draft, lab.info.bounds).length > 0)) || empty || tooLong || (lab.source === "real" && prompt.length > 2000)} data-testid="run">{lab.source === "real" ? "Run Real inspector probe" : "Run on this key"}</button>
               {dirty && <span className="muted" data-testid="run-hint">Apply the key first: a run uses the saved key.</span>}
               {empty && <span className="muted" data-testid="empty-hint">Type a prompt to run.</span>}

@@ -146,7 +146,7 @@ export function Pair({ last, busy, onRun }) {
       {steps && steps.length === 2 ? (
         <div className="pair" data-testid="pair-result">{col(steps[0], "Advisory")}{col(steps[1], "Enforcing")}</div>
       ) : <p className="muted" data-testid="pair-empty">Not run yet.</p>}
-      <div className="seg"><button type="button" onClick={onRun} disabled={busy} data-testid="pair-run">{steps ? "Run the pair again" : "Run the pair"}</button></div>
+      <div className="controls"><button type="button" onClick={onRun} disabled={busy} data-testid="pair-run">{steps ? "Run the pair again" : "Run the pair"}</button></div>
     </section>
   );
 }
@@ -201,7 +201,7 @@ export default function Result({ last, obs, source }) {
           })}
         </ol>
         {runSteps.length > 1 && (
-          <div className="seg" role="group" aria-label="Show a step in full">
+          <div className="controls" role="group" aria-label="Show a step in full">
             {runSteps.map((s, k) => <button key={s.i} type="button" aria-pressed={k === pick} onClick={() => setPick(k)} data-testid={`pick-${s.i}`}>Step {s.i + 1} in full</button>)}
           </div>
         )}

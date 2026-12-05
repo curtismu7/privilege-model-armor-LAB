@@ -17,7 +17,9 @@ export function useLabHarness() {
   const ctx = { lab: null };
   beforeEach(() => { try { window.localStorage.clear(); window.sessionStorage.clear(); } catch { /* ignore */ } window.location.hash = ""; setJsonView("raw"); });
   afterEach(async () => { cleanup(); if (ctx.lab) { await ctx.lab.stop(); ctx.lab = null; } });
-  ctx.mount = async ({ page, keepModal = false, ...opts } = {}) => {
+  // The agent chat is the lab's landing tab (CHAT-DRIVER-SWEEP). Most suites test the Inspector, so they open it by default;
+  // `page: null` opens the bare address, which lands on the agent.
+  ctx.mount = async ({ page = "inspector", keepModal = false, ...opts } = {}) => {
     ctx.lab = await startLab(opts);
     if (page) window.location.hash = `#${page}`;
     const user = userEvent.setup();

@@ -19,8 +19,26 @@ const GROUPS = [
   { pin: 'web/src/gateway-trace/gateway-trace.sha256', dir: 'web/src/gateway-trace', files: ['GatewayTrace.jsx', 'gateway-trace.css', 'gateway-trace.test.jsx'], server: { 'gatewayTrace.js': 'server/src/gatewayTrace.js' } },
   { pin: 'web/src/mode-modal/mode-modal.sha256', dir: 'web/src/mode-modal', files: ['ModeModal.jsx', 'mode-modal.css'] },
   { pin: 'web/src/components/JsonPane.sha256', dir: 'web/src/components', files: ['JsonPane.jsx'] },
-  { pin: 'web/src/components/ShelfLink.sha256', dir: 'web/src/components', files: ['ShelfLink.jsx'], server: { 'shelfLink.js': 'server/src/shelfLink.js' } }, // shared/shelf-link and shared/shelf-link-server
+  { pin: 'server/src/shelfLink.sha256', dir: 'server/src', files: ['shelfLink.js'] }, // shared/shelf-link-server (the header's Shelf link is TopMenu's own `shelf` prop)
+  { pin: 'web/src/error-boundary/error-boundary.sha256', dir: 'web/src/error-boundary', files: ['ErrorBoundary.jsx'] }, // shared/error-boundary (Beat needs it)
 ];
+
+// The agent-run kit (final UI standard): each pin is the shared package's own file, every line `<hash>  <path relative to the folder>`.
+const KITS = [
+  { pin: 'web/src/agent-run/agent-run.sha256', dir: 'web/src/agent-run' },
+  { pin: 'web/src/evidence/evidence.sha256', dir: 'web/src/evidence' },
+  { pin: 'web/src/diagram-kit/animation/animation.sha256', dir: 'web/src/diagram-kit/animation' },
+];
+for (const k of KITS) {
+  test(`vendored ${k.dir} matches ${path.basename(k.pin)} (every listed file, and nothing extra in the folder but the pin and README)`, () => {
+    const lines = fs.readFileSync(path.join(root, k.pin), 'utf8').split('\n').filter((l) => l && !l.startsWith('#'));
+    assert.ok(lines.length > 0);
+    const listed = new Set();
+    for (const l of lines) { const [h, f] = l.split(/\s+/); listed.add(f); assert.equal(sha(path.join(root, k.dir, f)), h, `${k.dir}/${f} was edited: change the shared component first, then re-vendor`); }
+    const files = fs.readdirSync(path.join(root, k.dir), { recursive: true }).map((n) => n.split(path.sep).join('/')).filter((n) => fs.statSync(path.join(root, k.dir, n)).isFile());
+    for (const f of files) if (!listed.has(f) && f !== path.basename(k.pin) && f !== 'README.md') assert.fail(`${k.dir}/${f} is not in the pin`);
+  });
+}
 
 const pinned = (pinFile) => Object.fromEntries(fs.readFileSync(path.join(root, pinFile), 'utf8').split('\n').filter((l) => l && !l.startsWith('#')).map((l) => { const [h, f] = l.split(/\s+/); return [path.basename(f), h]; }));
 
@@ -48,7 +66,7 @@ test('the shared stylesheet is the pinned copy (the canonical check runs in CI: 
 test('the talk-track dialog is the shared component (no hand-rolled dialog in the app)', () => {
   const dialog = fs.readFileSync(path.join(root, 'web/src/talk-track/TalkTrackDialog.jsx'), 'utf8');
   assert.match(dialog, /FloatingDialog/);
-  for (const f of fs.readdirSync(path.join(root, 'web/src'), { recursive: true }).filter((n) => /\.jsx$/.test(n) && !/(floating-dialog|talk-track|top-menu|diagram-kit|mode-modal)/.test(n))) {
+  for (const f of fs.readdirSync(path.join(root, 'web/src'), { recursive: true }).filter((n) => /\.jsx$/.test(n) && !/(floating-dialog|talk-track|top-menu|diagram-kit|mode-modal|agent-run|evidence)/.test(n))) {
     assert.doesNotMatch(fs.readFileSync(path.join(root, 'web/src', f), 'utf8'), /aria-modal|role=["']dialog["']/, `${f} hand-rolls a dialog`);
   }
 });

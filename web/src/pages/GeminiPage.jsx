@@ -148,7 +148,7 @@ function Gemini({ data, lab }) {
 
   return (
     <div className="stack">
-      {lab.source === "real" ? <RealGeminiSession lab={lab} config={g.real} /> : null}
+      {lab.source === "real" && <RealGeminiSession lab={lab} config={g.real} />}
       <Card tone="lesson" kicker="Gemini Live (WebSocket)" title="Authenticated, model-controlled, metered and audited: and not inspected" testId="gemini-intro">
         <p>A Gemini Live session is one WebSocket through the gateway instead of one HTTP call. The gateway still knows who is calling (the virtual key), which model they may use, what each turn cost and what happened, turn by turn. What it does not do on this path is look at the content: <Chip state="warn" wrap testId="no-inspection-chip">no content inspection on this path</Chip>. The inspector on the key, which blocks an injection over HTTP, does not run here.</p>
         <p className="muted">{lab.source === "real" ? "Real turns use the independent lane above; this card and every scenario and control below are still the offline learning Mock. A Real response is observed wire evidence, not a product log." : "Mock only: no Google service, no Gemini model and no WebSocket is called. Everything the deck says about this path is Ping's claim and UNVERIFIED on our tenant; every number and status below is this lab's own."}</p>
@@ -162,7 +162,7 @@ function Gemini({ data, lab }) {
           <h2 className="card__title">Open a session and send turns</h2>
           <fieldset className="fieldset keyfield" data-testid="live-keystate">
             <legend>Virtual key</legend>
-            <div className="seg" role="group" aria-label="Virtual key">
+            <div className="controls" role="group" aria-label="Virtual key">
               {g.keyStates.map((k) => <button key={k} type="button" aria-pressed={keyState === k} onClick={() => setKeyState(k)} data-testid={`live-keystate-${k}`}>{k}</button>)}
             </div>
             <p className="muted">{KEY_TEXT[keyState]}</p>
@@ -170,7 +170,7 @@ function Gemini({ data, lab }) {
           <label>Model asked for (up to {g.maxModelChars} characters)
             <input type="text" value={model} onChange={(e) => setModel(e.target.value)} maxLength={g.maxModelChars + 40} data-testid="live-model-input" aria-invalid={model.length > g.maxModelChars || !model.trim() || undefined} />
           </label>
-          <div className="seg" role="group" aria-label="Sample models">
+          <div className="controls" role="group" aria-label="Sample models">
             <button type="button" onClick={() => setModel(g.allowedModels[0])} data-testid="model-allowed">On the key's list</button>
             <button type="button" onClick={() => setModel(g.otherModel)} data-testid="model-other">Off the list</button>
             <button type="button" onClick={() => setModel("<b>gemini</b>‮-live-with-a-very-long-and-odd-model-name")} data-testid="model-odd">An odd name</button>
@@ -179,13 +179,17 @@ function Gemini({ data, lab }) {
             <textarea rows={4} value={turnsText} onChange={(e) => setTurnsText(e.target.value)} data-testid="live-turns-input" aria-invalid={turns.length > g.maxTurns || longest > g.maxTurnChars || undefined} />
           </label>
           <p className="muted" data-testid="live-turn-count">{turns.length} turn{turns.length === 1 ? "" : "s"} of {g.maxTurns}{turns.length === 0 ? ": an empty session opens and closes with nothing metered" : ""}</p>
-          <div className="seg" role="group" aria-label="Sample turns">
+          <div className="controls" role="group" aria-label="Sample turns">
             <button type="button" onClick={() => setTurnsText(CLEAN)} data-testid="turns-clean">Clean</button>
             <button type="button" onClick={() => setTurnsText(INJECTION)} data-testid="turns-injection">Injection</button>
             <button type="button" onClick={() => setTurnsText(`${CLEAN}\n${INJECTION}`)} data-testid="turns-both">Clean, then injection</button>
             <button type="button" onClick={() => setTurnsText("")} data-testid="turns-none">No turns</button>
           </div>
-          <div className="seg"><button type="button" className="primary" onClick={run} disabled={busy || problems.length > 0 || lab.source === "real"} data-testid="live-run">{lab.source === "real" ? "Mock only: switch to Mock" : "Open the session"}</button></div>
+          {/* One red button per view: in Real the Real session's button above is the primary action, and this Mock-only one is off. */}
+          <div className="controls">
+            {lab.source === "real" && <button type="button" disabled data-testid="live-run">Mock only: switch to Mock</button>}
+            {lab.source === "mock" && <button type="button" className="primary" onClick={run} disabled={busy || problems.length > 0} data-testid="live-run">Open the session</button>}
+          </div>
           {problems.map((m) => <p key={m} className="field-error" role="alert" data-testid="live-problem">{visible(m)}</p>)}
           {error && <p className="field-error" role="alert" data-testid="live-error">The lab refused this request: {visible(error)}</p>}
         </section>

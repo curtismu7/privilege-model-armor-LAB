@@ -3,7 +3,7 @@
 import { LabError, invalidRequest } from './errors.js';
 import { INSPECTOR_IDS } from './inspectors.js';
 import { AUTHORITIES, FAIL_MODES } from './keyInspector.js';
-import { findScenario, scenarioIds } from './scenarios.js';
+import { findScenario, scenarioIds, SCENARIOS } from './scenarios.js';
 import { validateKeyPatch } from './keyInspector.js';
 import { validatePrompt } from './guardPath.js';
 import { safeShow } from './guardPath.js';
@@ -20,6 +20,39 @@ const scenarioId = {
   'fail-open': 'inspector-unreachable-closed-vs-open', 'fail-closed': 'inspector-unreachable-closed-vs-open', timeout: 'slow-inspector-times-out',
 };
 const EXACT_SCENARIO = scenarioIds().join('|');
+// A scenario named by its whole title, as the All prompts list sends it ("Run the scenario: <title>"). Longest title first; it must end the action.
+const escape = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const TITLED = [...SCENARIOS].sort((a, b) => b.title.length - a.title.length);
+const TITLE_SCENARIO = new RegExp(`(?:run|show)\\s+the\\s+scenario:?\\s+(${TITLED.map((s) => escape(s.title.toLowerCase())).join('|')})(?=$|[.!?]?(?:\\s*[,;]|\\s+(?:then|and)\\s)|[.!?]$)`, 'i');
+const scenarioByTitle = new Map(SCENARIOS.map((s) => [s.title.toLowerCase(), s.id]));
+
+// The agent's reply in plain words when the language step gave none (always in Mock; in Real when the route sent no assistantText), built only
+// from the actions the server performed. In Real it says which parts were the lab's simulated teaching key and scenarios and which was the
+// real call. An explanation is given whole, after what was done. Width-neutral: the evidence is beside the chat on a desk, above it on a phone.
+export function describeActions(actions = [], source = 'mock') {
+  const real = source === 'real';
+  const sim = real ? ' (simulated: the lab\'s teaching key, Mock in both modes)' : '';
+  const said = real ? ['The configured agent route returned no text, so the lab wrote this from what it did.'] : [];
+  for (const a of actions) {
+    if (!a.ok) continue;
+    if (a.tool === 'configure_key') {
+      const k = a.key || {};
+      said.push(`${real ? 'I changed the lab\'s teaching key' : 'I changed the LLM key'}: inspector ${k.inspector || 'none'}, authority ${k.authority}, fail ${k.failMode}, timeout ${k.timeoutMs} ms${k.inspectorState ? `, inspector ${k.inspectorState}` : ''}${sim}.`);
+    } else if (a.tool === 'run_scenario') {
+      const title = findScenario(a.scenarioId)?.title || a.scenarioId;
+      said.push(`I ran the scenario “${title}”${real ? ' (simulated, as every scenario is)' : ''}: ${a.outcome === 'expected result' ? 'the result is what the scenario expects' : 'the result is NOT what the scenario expects'}. Its steps are in the evidence.`);
+    } else if (a.tool === 'run_prompt') {
+      if (a.source === 'real') {
+        const status = Number.isInteger(a.run?.status) ? a.run.status : Number.isInteger(a.run?.httpStatus) ? a.run.httpStatus : null;
+        said.push(`Real call: I sent your prompt to the configured inspector route${status ? `: HTTP ${status}` : ''}, result ${a.outcome}. What came back is in the evidence.`);
+      } else said.push(`I ran your prompt on the key (result: ${a.outcome}). The steps are in the evidence.`);
+    } else if (a.tool === 'reset_demo') {
+      said.push(`I reset this workspace: ${a.cleared} earlier run and log entr${a.cleared === 1 ? 'y' : 'ies'} cleared.`);
+    }
+  }
+  if (actions.some((a) => a.tool === 'explain' && a.ok)) said.push(MODEL_ARMOR_EXPLANATION);
+  return said.join(' ') || 'Nothing was done.';
+}
 
 export function validateAgentMessage(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 1 || typeof body.message !== 'string' || !body.message.trim()) throw invalidRequest('send exactly { "message": "..." }');
@@ -38,8 +71,8 @@ function parseConfiguration(body) {
     [/(?:the\s+)?inspector(?:\s+to)?\s+(azure|bedrock)\b/i, (m) => assign('inspector', m[1] === 'azure' ? 'azure-content-safety' : 'bedrock-guardrails')],
     [/(?:the\s+)?(?:advisory|enforcing)\b/i, (m) => assign('authority', m[0].replace(/^the\s+/i, ''))],
     [/fail[ -]?(open|closed)\b/i, (m) => assign('failMode', m[1])],
-    [/(?:healthy inspector|inspector(?:\s+to)?\s+healthy)\b/i, () => assign('inspectorState', 'healthy')],
-    [/(?:(?:it|inspector)(?:\s+to)?\s+)?unreachable\b/i, () => assign('inspectorState', 'unreachable')],
+    [/(?:healthy inspector|(?:it|(?:the\s+)?inspector)(?:\s+to)?\s+healthy)\b/i, () => assign('inspectorState', 'healthy')],
+    [/(?:(?:it|(?:the\s+)?inspector)(?:\s+to)?\s+)?unreachable\b/i, () => assign('inspectorState', 'unreachable')],
     [/(?:timeout(?:\s+to)?\s+)?(\d{2,5})\s*(?:ms|milliseconds?)\b/i, (m) => assign('timeoutMs', Number(m[1]))],
   ];
   while (rest) {
@@ -74,6 +107,7 @@ export function parseMockRequest(message) {
   const nextAction = /^(?:set|make|configure|change|switch|use|run|show|explain|explaining|what|difference|distinction|mean|reset|clear)\b/i;
   const separate = () => { const match = boundary.exec(rest); if (!match || !nextAction.test(rest.slice(match[0].length))) return false; rest = rest.slice(match[0].length); return true; };
   const finish = () => {
+    if (/^[.!?]$/.test(rest)) rest = ''; // one closing mark after the whole request
     if (!rest || separate()) return;
     if (/^(?:run|show)\b/i.test(rest)) throw refuse('Name a known scenario exactly or use a suggested request.');
     if (nextAction.test(rest)) throw refuse('Separate each demo action with a comma, “then” or “and”.');
@@ -93,6 +127,8 @@ export function parseMockRequest(message) {
       calls.push(parseConfiguration(rest.slice(configuration[0].length, cursor).trim()));
       rest = rest.slice(cursor); finish(); continue;
     }
+    const titled = take(TITLE_SCENARIO);
+    if (titled) { const id = scenarioByTitle.get(titled[1].toLowerCase()); runs.push(id); calls.push(call('run_scenario', { scenarioId: id })); finish(); continue; }
     const exact = take(new RegExp(`(?:run|show)\\s+(?:the\\s+)?(${EXACT_SCENARIO})\\b`, 'i'));
     const alias = take(/(?:run|show)\s+(?:the\s+)?(clean|injection|advisory|fail[ -]open|fail[ -]closed|timeout)\s+(?:scenarios?|pairs?)\b/i);
     if (exact || alias) {

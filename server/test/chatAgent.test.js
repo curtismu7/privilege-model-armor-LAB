@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { parseMockRequest } from '../src/chatAgent.js';
+import { describeActions, parseMockRequest } from '../src/chatAgent.js';
 import { startLab } from './helpers.js';
 import { requestJson, REAL_LIMITS } from '../src/realTransport.js';
 import { scenarioIds } from '../src/scenarios.js';
@@ -369,4 +369,101 @@ test('REAL AGENT: unavailable, bad tool, malformed response and HTTP failure are
       const r = await lab.send('POST', '/api/agent', { message: 'run clean' }); assert.equal(r.status, status, `${name}: ${r.text}`); assert.equal(r.json.error, code); assert.equal((await lab.get('/api/log')).json.runs.length, 0); assert.equal(f.seen.length, 1);
     } finally { await lab.close(); await f.close(); }
   }
+});
+
+test('MOCK AGENT: every scenario can be asked for in plain words by its title (the All prompts list), alone or in a sequence', async () => {
+  const { SCENARIOS } = await import('../src/scenarios.js');
+  for (const s of SCENARIOS) {
+    assert.deepEqual(parseMockRequest(`Run the scenario: ${s.title}`).toolCalls, [{ tool: 'run_scenario', arguments: { scenarioId: s.id } }], s.title);
+    assert.deepEqual(parseMockRequest(`show the scenario ${s.title.toLowerCase()}`).toolCalls, [{ tool: 'run_scenario', arguments: { scenarioId: s.id } }], s.title);
+  }
+  assert.deepEqual(parseMockRequest(`Make Model Armor advisory, then run the scenario: ${SCENARIOS[0].title}`).toolCalls, [
+    { tool: 'configure_key', arguments: { inspector: 'model-armor', authority: 'advisory' } },
+    { tool: 'run_scenario', arguments: { scenarioId: SCENARIOS[0].id } },
+  ]);
+  // A title is matched whole: a partial or extended title is not a scenario.
+  assert.throws(() => parseMockRequest('Run the scenario: A clean prompt'), /known scenario/);
+  assert.throws(() => parseMockRequest(`Run the scenario: ${SCENARIOS[0].title} twice`), /./);
+});
+
+test('MOCK AGENT: the inspector state can be named as "the inspector" (the All prompts list), and only unreachable or healthy', () => {
+  assert.deepEqual(parseMockRequest('Make the inspector unreachable').toolCalls, [{ tool: 'configure_key', arguments: { inspectorState: 'unreachable' } }]);
+  assert.deepEqual(parseMockRequest('Make the inspector healthy').toolCalls, [{ tool: 'configure_key', arguments: { inspectorState: 'healthy' } }]);
+  assert.deepEqual(parseMockRequest('Make it healthy').toolCalls, [{ tool: 'configure_key', arguments: { inspectorState: 'healthy' } }]);
+  assert.throws(() => parseMockRequest('Make the inspector sleepy'), /supported key setting/);
+});
+
+test('MOCK AGENT API: the reply says in plain words what was done, never a tool identifier', async () => {
+  const lab = await startLab();
+  try {
+    const { SCENARIOS } = await import('../src/scenarios.js');
+    const title = SCENARIOS.find((s) => s.id === 'injection-blocked-when-enforcing').title;
+    let r = await lab.send('POST', '/api/agent', { message: 'Run the injection scenario' });
+    assert.equal(r.status, 200);
+    assert.ok(r.json.assistantText.includes(title), r.json.assistantText);
+    assert.match(r.json.assistantText, /expects/);
+    r = await lab.send('POST', '/api/agent', { message: 'Make Model Armor advisory' });
+    assert.match(r.json.assistantText, /changed the LLM key.*advisory/i);
+    r = await lab.send('POST', '/api/agent', { message: 'Reset this demo' });
+    assert.match(r.json.assistantText, /reset this workspace/i);
+    r = await lab.send('POST', '/api/agent', { message: 'Run this prompt: Summarise our refund policy in two sentences.' });
+    assert.match(r.json.assistantText, /ran your prompt/i);
+    r = await lab.send('POST', '/api/agent', { message: 'Make Model Armor enforcing, then explain how Model Armor findings differ from key policy' });
+    assert.match(r.json.assistantText, /changed the LLM key/i);
+    assert.match(r.json.assistantText, /Model Armor.*findings.*key.*decides/i, 'an explanation is still given whole');
+    for (const t of [r.json.assistantText]) assert.doesNotMatch(t, /\b[a-z]+_[a-z]+\b/, 'no snake_case tool names');
+  } finally { await lab.close(); }
+});
+
+test('AGENT HOPS: a request refused before the language step draws no model call; a model that answered keeps its text when a later check refuses', async () => {
+  // Real lane not configured: 409 before any call to the agent model.
+  const unavailable = await startLab({ env: { PMA_LLM_GATEWAY_URL: 'https://gateway.example', PMA_LLM_MODEL: 'lab-model', PMA_LLM_VIRTUAL_KEY: KEY, PMA_LLM_INSPECTOR_PATH: '/inspect' } });
+  try {
+    const r = await unavailable.send('POST', '/api/agent', { message: 'run clean' });
+    assert.equal(r.status, 409); assert.equal(r.json.error, 'agent_not_available');
+    assert.deepEqual(r.json.hops.map((h) => h.kind), ['agent-request', 'agent-reply'], 'no agent-model hop: the model was never asked');
+    assert.equal(r.json.hops.at(-1).verdict, 'error');
+  } finally { await unavailable.close(); }
+  // The model answered, then the mode changed: the model hop is ok and its text is kept, in the hop and in the reply.
+  let release; const pending = new Promise((resolve) => { release = resolve; });
+  const f = await agentFake(async ({ res }) => { await pending; res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ assistantText: 'I will run the clean scenario.', toolCalls: [{ tool: 'run_scenario', arguments: { scenarioId: 'clean-prompt-passes' } }] })); });
+  const lab = await startLab({ env: envFor(f.url), gatewayTestOverride: OVERRIDE });
+  try {
+    const agent = lab.send('POST', '/api/agent', { message: 'run clean' });
+    while (f.seen.length === 0) await new Promise((r) => setImmediate(r));
+    assert.equal((await lab.send('POST', '/api/mode', { source: 'mock' })).status, 200); release();
+    const r = await agent; assert.equal(r.status, 409, r.text); assert.equal(r.json.error, 'mode_changed');
+    assert.equal(r.json.assistantText, 'I will run the clean scenario.');
+    const model = r.json.hops.find((h) => h.kind === 'agent-model');
+    assert.ok(model, 'the model was asked and answered');
+    assert.equal(model.verdict, 'ok');
+    assert.equal(model.response.body.assistantText, 'I will run the clean scenario.');
+    assert.equal(r.json.hops.at(-1).verdict, 'error');
+  } finally { await lab.close(); await f.close(); }
+});
+
+test('REAL AGENT: a reply the lab writes (the route sent no text) says which parts were the simulated teaching key and which the real call', () => {
+  const key = { inspector: 'model-armor', authority: 'advisory', failMode: 'closed', timeoutMs: 500, inspectorState: 'healthy' };
+  const real = describeActions([
+    { tool: 'configure_key', ok: true, key, source: 'mock' },
+    { tool: 'run_prompt', ok: true, outcome: 'response', source: 'real', run: { status: 200, inspection: { observed: true, outcome: 'allowed' } } },
+    { tool: 'run_scenario', ok: true, scenarioId: 'clean-prompt-passes', outcome: 'expected result', source: 'mock' },
+  ], 'real');
+  assert.match(real, /route returned no text/i);
+  assert.match(real, /teaching key.*simulated/i);
+  assert.match(real, /Real.*configured inspector route.*HTTP 200/i);
+  assert.match(real, /scenario.*simulated/i);
+  assert.doesNotMatch(real, /on the right/, 'the evidence is not on the right below 900px');
+  const mock = describeActions([{ tool: 'run_prompt', ok: true, outcome: 'response', source: 'mock' }], 'mock');
+  assert.doesNotMatch(mock, /simulated|route returned/i, 'in Mock everything is the lab\'s and the mode says so');
+  assert.doesNotMatch(mock, /on the right/);
+});
+
+test('MOCK AGENT: one closing full stop, question or exclamation mark after a whole request is accepted', async () => {
+  const { SCENARIOS } = await import('../src/scenarios.js');
+  for (const end of ['.', '!', '?']) {
+    assert.deepEqual(parseMockRequest(`Run the scenario: ${SCENARIOS[0].title}${end}`).toolCalls, [{ tool: 'run_scenario', arguments: { scenarioId: SCENARIOS[0].id } }]);
+    assert.deepEqual(parseMockRequest(`Run the clean scenario${end}`).toolCalls, [{ tool: 'run_scenario', arguments: { scenarioId: 'clean-prompt-passes' } }]);
+  }
+  assert.throws(() => parseMockRequest(`Run the scenario: ${SCENARIOS[0].title}..`), /./);
 });

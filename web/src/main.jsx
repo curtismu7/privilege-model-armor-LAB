@@ -4,6 +4,7 @@ import App from "./App.jsx";
 import { claimWorkspace } from "./workspace.js";
 import "./top-menu/top-menu.css";
 import "./standalone-ui.css";
+import "./agent-run/agent-run.css";
 import "./components/JsonPane.css";
 import "./app.css";
 import "./agent.css";
