@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import TopMenu from "../top-menu/TopMenu.jsx";
 
@@ -56,16 +56,22 @@ describe("canonical TopMenu Shelf lookup", () => {
   });
 
   it.each([
-    ["a non-JSON API response", () => Promise.reject(new SyntaxError("not JSON"))],
-    ["a response with no shelfUrl", () => Promise.resolve(reply(200, { noShelf: true }))],
-    ["a network or non-success response", () => Promise.resolve(reply(502, {}))],
-    ["a rejected request", () => Promise.reject(new Error("offline"))],
+    ["a non-JSON API response", { ok: true, json: async () => { throw new SyntaxError("not JSON"); } }],
+    ["a response with no shelfUrl", reply(200, { noShelf: true })],
+    ["a network or non-success response", reply(502, {})],
+    ["a rejected request", new Error("offline")],
   ])("shows no link and does not retry after %s", async (_case, result) => {
-    const fetch = vi.fn().mockImplementation(result);
+    let settle;
+    const pending = new Promise((resolve, reject) => { settle = result instanceof Error ? () => reject(result) : () => resolve(result); });
+    const fetch = vi.fn().mockReturnValue(pending);
     vi.stubGlobal("fetch", fetch);
     render(<TopMenu shelf={{ apiUrl: "/example/api/shelf" }} />);
     await waitFor(() => expect(fetch).toHaveBeenCalledOnce());
-    await waitFor(() => expect(screen.queryByRole("link", { name: "Shelf" })).not.toBeInTheDocument());
+    // Settle the entire fetch/JSON/no-link chain before the final call-count assertion:
+    // checking the initially absent link alone cannot detect a later retry.
+    await act(async () => { settle(); await pending.catch(() => {}); });
+    await act(async () => {});
+    expect(screen.queryByRole("link", { name: "Shelf" })).not.toBeInTheDocument();
     expect(fetch).toHaveBeenCalledOnce();
   });
 });
