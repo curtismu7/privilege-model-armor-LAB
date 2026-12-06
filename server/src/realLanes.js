@@ -148,7 +148,16 @@ export function createRealLanes({ env = {}, now = Date.now, log = () => {}, test
     const observed = [];
     try {
       const r = await requestJson({ settings: settings.agent, body: { protocol: settings.agent.protocol, model: settings.agent.model, message, context }, loopback: settings.agent.loopbackTest === true, lookup: test.lookup, timeoutMs: agentTimeout, onChunk: (chunk) => observed.push(chunk) });
-      if (r.error || r.status < 200 || r.status >= 300) throw new LabError('agent_provider_error', `The Real agent route did not provide a usable response (${r.error?.code || `HTTP ${r.status}`}). No Mock response was substituted.`, 502, { observed: { status: r.status, bytes: Buffer.byteLength(Buffer.concat(observed)), text: safeShow(scrubFactory(settings.agent.secret)(Buffer.concat(observed).toString('utf8'), 4000), 4000) } });
+      if (r.error || r.status < 200 || r.status >= 300) {
+        // The visitor sentence is chosen here, where the raw upstream body is in hand: a
+        // gateway 429 wrapped in the lane's 502 must read as "rate-limited", not "upstream
+        // problem". The code and the observed evidence stay exactly as they were.
+        const raw = Buffer.concat(observed).toString('utf8');
+        const message = /429/.test(r.error?.message || '') || /429/.test(raw.slice(0, 2000))
+          ? 'The agent is rate-limited right now: the demo key allows about one chat per minute. Nothing ran, and no mock answer was substituted. Wait a few seconds and send again.'
+          : `The Real agent route did not provide a usable response (${r.error?.code || `HTTP ${r.status}`}). No Mock response was substituted.`;
+        throw new LabError('agent_provider_error', message, 502, { observed: { status: r.status, bytes: Buffer.byteLength(Buffer.concat(observed)), text: safeShow(scrubFactory(settings.agent.secret)(raw), 4000) } });
+      }
       return validateToolCalls(r.body, scrubFactory(settings.agent.secret));
     } catch (e) {
       if (e instanceof LabError) throw e;

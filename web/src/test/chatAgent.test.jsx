@@ -362,6 +362,37 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(document.body.textContent).not.toContain('never-render-this-agent-key');
   });
 
+  it('Clear chat empties the draft and the transcript and returns the evidence to its starter state, touching no server state', async () => {
+    const user = await h.mount({ page: 'agent' });
+    await chip(user, 'Block an injection');
+    await waitFor(() => expect(document.querySelector('.evcol').textContent).not.toMatch(/nothing run yet/i));
+    expect(screen.queryByTestId('evidence-starter')).toBeNull();
+    // type a draft that was never sent
+    await user.type(screen.getByTestId('composer-input'), 'this was never sent');
+    await user.click(screen.getByTestId('agent-clear'));
+    // the composer is empty, the transcript is gone, the evidence is the starter again
+    expect(screen.getByTestId('composer-input')).toHaveValue('');
+    expect(screen.queryByTestId('agent-clear').disabled).toBe(false);
+    expect(screen.queryAllByTestId('turn-answer-text')).toHaveLength(0);
+    expect(screen.queryAllByTestId('agent-action')).toHaveLength(0);
+    await screen.findByTestId('evidence-starter');
+    // no extra calls were made, and the server state Clear must not touch (the key) survives
+    expect(agentCalls()).toHaveLength(1);
+    expect((await h.lab.json('/api/key')).inspector).toBeTruthy();
+    // a new send still works after a clear
+    await send(user, 'Run the clean scenario');
+    await waitFor(() => expect(replies()).toBeGreaterThan(0));
+  });
+
+  it('Clear chat is disabled while a request runs', async () => {
+    const user = await h.mount({ page: 'agent' });
+    const user2 = user;
+    await user2.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
+    fireEvent.click(screen.getByTestId('composer-send'));
+    await waitFor(() => expect(screen.getByTestId('agent-clear').disabled).toBe(true));
+    await waitFor(() => expect(screen.getByTestId('agent-clear').disabled).toBe(false));
+  });
+
   it('the saved run file carries your request masked, as step 1 shows it, for the run on screen only (review nit)', async () => {
     const lab = await startLab();
     try {

@@ -11,6 +11,29 @@ import { safeShow } from './guardPath.js';
 export const AGENT_PROTOCOL = 'pma-agent-json/1';
 export const MAX_AGENT_MESSAGE = 2000;
 export const MAX_AGENT_CALLS = 4;
+
+// One failure of the Real agent lane in visitor words, for the chat's error notice and the
+// evidence step's note (agentHops). The named code and the observed HTTP status stay on the
+// page (the notice's code line, the hop's body): this sentence only replaces the raw
+// "The Real agent route did not provide a usable response (HTTP 429)…" prose. It never
+// promises a pass: every branch keeps "nothing ran / no mock answer was substituted" where
+// the original said it.
+export function friendlyAgentError(code, message = '') {
+  const m = String(message ?? '');
+  // The lane (realLanes.js) already words the failures it can see up close — a gateway 429
+  // wrapped in the lane's 502, for one. Pass those through untouched.
+  if (code === 'agent_provider_error' && /rate-limited right now/.test(m)) return m;
+  if (code === 'agent_provider_error') {
+    if (/HTTP 429|429/.test(m)) return 'The agent is rate-limited right now: the demo key allows about one chat per minute. Nothing ran, and no mock answer was substituted. Wait a few seconds and send again.';
+    if (/HTTP 401|403/.test(m)) return 'The agent route refused the lab key. Nothing ran, and no mock answer was substituted. Check the key and the lane bearer, then send again.';
+    if (/HTTP 5\d\d/.test(m) || /upstream/.test(m)) return 'The agent route had a problem upstream. Nothing ran, and no mock answer was substituted. Send again in a moment.';
+    return 'The agent route did not provide a usable response. Nothing ran, and no mock answer was substituted.';
+  }
+  if (code === 'malformed_agent_response') return 'The agent route answered with something the lab could not use. Nothing ran, and no mock answer was substituted.';
+  if (code === 'busy') return 'Another request is still running in this workspace. Wait for it to finish, then send again.';
+  if (code === 'mode_changed' || code === 'workspace_reset') return 'The lab changed while the agent worked, so nothing was applied. Send the request again.';
+  return message; // agent_not_available and the 422 refusals already read as visitor text
+}
 export const MODEL_ARMOR_EXPLANATION = 'Model Armor is a content inspector: in this lab it examines prompts and model responses and supplies findings such as prompt injection, sensitive data, harmful content or a malicious URL. The LLM key’s policy decides what those findings do: enforcing blocks the call; advisory records the finding and the call continues. The model does not make that policy decision. This demo uses a local stub with fixed rules, not Google Cloud Model Armor; detection categories and fail-open/fail-closed behavior are UNVERIFIED lab models.';
 
 const refuse = (message) => new LabError('ambiguous_request', `${message} Try a suggested request or name a known scenario.`, 422);
