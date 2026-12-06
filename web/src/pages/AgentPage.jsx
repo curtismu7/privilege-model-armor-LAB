@@ -157,7 +157,7 @@ function TurnDetail({ turn, newest, onOpen }) {
   );
 }
 
-export default function AgentPage({ lab }) {
+export default function AgentPage({ lab, onClear }) {
   const [turns, setTurns] = useState([]);
   const [run, setRun] = useState({ hops: [], key: 0 });
   const [selected, setSelected] = useState(null);
@@ -177,24 +177,26 @@ export default function AgentPage({ lab }) {
     const text = String(submitted || "").trim();
     if (!text || busy || lab.busy) return;
     const id = ++idRef.current;
-    const ticket = lab.beginAgent(); // an old, slower agent response cannot replace a later direct Inspector run
     setBusy(true);
     setTurns((t) => [...t, { id, you: text, working: true }]);
-    try {
-      const r = await postAgent(text);
-      const answer = r.body?.actions ? r.body : { error: r.body?.error || "agent_unavailable", message: r.body?.message || `The agent did not answer (HTTP ${r.status}).` };
-      const hops = Array.isArray(r.body?.hops) ? r.body.hops : [];
-      // A request the agent could not read is its question back to you: nothing ran, the last run stays in the evidence.
-      const question = r.status === 422 && (answer.error === "ambiguous_request");
-      const key = hops.length ? ++runKeyRef.current : null;
-      if (key) { setRun({ hops, key }); setSelected(null); }
-      setTurns((t) => t.map((x) => (x.id === id ? { id, you: text, answer, ok: r.ok, question, hops, key } : x)));
-      // The same store and evidence components as an Inspector run. No duplicate or chat-only evidence.
-      if (r.body?.runId) await lab.adoptAgentResult(r.body, ticket);
-      // Only an action the server performed makes the next workspace deliberately fresh. This preserves the reset report
-      // for typed and provider-proposed (including compound) resets without excusing a fresh answer on a failed request.
-      if (r.body?.actions?.some((a) => a.tool === "reset_demo" && a.ok)) { markWorkspaceUnused(); await lab.reload(); }
-    } finally { lab.abandonAgent(ticket); setBusy(false); }
+    // The response and its evidence adoption are one operation. Shell Reset may be requested now, but cannot be overtaken by this older action.
+    await lab.runAgent(async (ticket) => {
+      try {
+        const r = await postAgent(text);
+        const answer = r.body?.actions ? r.body : { error: r.body?.error || "agent_unavailable", message: r.body?.message || `The agent did not answer (HTTP ${r.status}).` };
+        const hops = Array.isArray(r.body?.hops) ? r.body.hops : [];
+        // A request the agent could not read is its question back to you: nothing ran, the last run stays in the evidence.
+        const question = r.status === 422 && (answer.error === "ambiguous_request");
+        const key = hops.length ? ++runKeyRef.current : null;
+        if (key) { setRun({ hops, key }); setSelected(null); }
+        setTurns((t) => t.map((x) => (x.id === id ? { id, you: text, answer, ok: r.ok, question, hops, key } : x)));
+        // The same store and evidence components as an Inspector run. No duplicate or chat-only evidence.
+        if (r.body?.runId) await lab.adoptAgentResult(r.body, ticket);
+        // Only an action the server performed makes the next workspace deliberately fresh. This preserves the reset report
+        // for typed and provider-proposed (including compound) resets without excusing a fresh answer on a failed request.
+        if (r.body?.actions?.some((a) => a.tool === "reset_demo" && a.ok)) { markWorkspaceUnused(); await lab.reload(); }
+      } finally { lab.abandonAgent(ticket); setBusy(false); }
+    });
   };
 
   const openResult = () => {
@@ -246,7 +248,7 @@ export default function AgentPage({ lab }) {
           scrollKey={last?.id}
           chips={{ label: "Try one", items: SUGGESTIONS.map((s) => ({ id: s.id, text: s.label, onPick: () => ask(s.prompt) })) }}
           picker={{ heading: "All prompts", label: "All prompts", groups: groups.map((g) => ({ ...g, items: g.items.map((it) => ({ ...it, testId: `prompt-${it.id}`, onPick: () => ask(it.text) })) })) }}
-          composer={{ kind: "chat", onSubmit: ask, running: busy || lab.busy, maxLength: 2000, placeholder: "Try: run the injection scenario", history: turns.map((t) => t.you) }} />}
+          composer={{ kind: "chat", onSubmit: ask, running: busy || lab.busy, maxLength: 2000, placeholder: "Try: run the injection scenario", history: turns.map((t) => t.you), actions: <button type="button" onClick={onClear} title="Clear the prompt, responses and evidence; restore only this workspace's key to defaults">Clear demo</button> }} />}
         evidence={<EvidenceColumn
           hops={run.hops} shown={live.shown} started={live.revealed > 0} selected={selected} onSelect={setSelected} onCloseDetail={() => setSelected(null)}
           working={live.playing} JsonView={Json} onReplay={live.replay} saveTurns={saveTurnsOf(turns, run.key)}

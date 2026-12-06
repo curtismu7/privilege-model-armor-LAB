@@ -121,7 +121,42 @@ describe("AgentColumn", () => {
       key("ArrowDown"); expect(screen.getByTestId("composer-input")).toHaveValue("two edited");
     });
 
-    test("controlled composer: history and the drop-down go through onChange", () => {
+    test("composer actions sit beside Send, work from the keyboard and wait while the composer is busy", () => {
+      const clear = vi.fn();
+      const actions = <button type="button" onClick={clear}>Clear demo</button>;
+      const { rerender } = render(<AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {}, actions }} />);
+      const button = screen.getByRole("button", { name: "Clear demo" });
+      const form = screen.getByTestId("composer-send").closest("form");
+      expect(button.closest("form")).toBe(form);
+      expect(Array.from(form.querySelectorAll("button")).at(-1)).toBe(button);
+      expect(button).not.toHaveAttribute("aria-disabled", "true");
+      button.focus();
+      fireEvent.submit(button);
+      fireEvent.click(button);
+      expect(clear).toHaveBeenCalledTimes(1); // native keyboard activation is covered again in Chromium
+      rerender(<AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {}, running: true, actions }} />);
+      const working = screen.getByRole("button", { name: "Clear demo" });
+      expect(working).toHaveAttribute("aria-disabled", "true");
+      expect(working).not.toBeDisabled(); // focus remains available to read the shared reason
+      working.focus(); fireEvent.click(working);
+      expect(clear).toHaveBeenCalledTimes(1);
+      expect(working).toHaveAttribute("aria-describedby");
+      expect(document.getElementById(working.getAttribute("aria-describedby"))).toHaveTextContent("The agent is working. Wait for its answer.");
+      rerender(<AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {}, actions }} turns={[{ id: 1, you: "holding", working: true }]} />);
+      fireEvent.click(screen.getByRole("button", { name: "Clear demo" }));
+      expect(clear).toHaveBeenCalledTimes(1);
+      rerender(<AgentColumn agent={agent} beat={<div>Approval required</div>} composer={{ kind: "chat", onSubmit() {}, actions }} />);
+      expect(screen.getByRole("button", { name: "Clear demo" })).toHaveAttribute("aria-disabled", "true");
+      expect(screen.getByText("Respond to the approval request first.", { selector: ".sr-only" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Clear demo" }));
+      expect(clear).toHaveBeenCalledTimes(1);
+      rerender(<AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {}, actions: <button type="button" disabled onClick={clear}>Clear demo</button> }} />);
+      expect(screen.getByRole("button", { name: "Clear demo" })).toBeDisabled();
+      rerender(<AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {} }} />);
+      expect(screen.queryByRole("button", { name: "Clear demo" })).not.toBeInTheDocument();
+    });
+
+  test("controlled composer: history and the drop-down go through onChange", () => {
       const change = vi.fn();
       render(<AgentColumn agent={agent} turns={[{ id: 1, you: "old" }]} composer={{ kind: "chat", value: "now", onChange: change, onSubmit() {} }} />);
       key("ArrowUp"); expect(change).toHaveBeenCalledWith("old");
