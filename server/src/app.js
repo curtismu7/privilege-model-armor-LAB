@@ -34,7 +34,7 @@ import { exchangesFor } from './runTrace.js';
 import { RunObsError } from './runObservability.js';
 import { WorkspaceError, createWorkspaces, workspaceFrom } from './workspaces.js';
 import { REAL_LIMITS, createRealLanes, validateRealPrompt, validateRealTurns } from './realLanes.js';
-import { MODEL_ARMOR_EXPLANATION, describeActions, parseMockRequest, validateAgentMessage, validateToolCalls } from './chatAgent.js';
+import { MODEL_ARMOR_EXPLANATION, describeActions, friendlyAgentError, parseMockRequest, validateAgentMessage, validateToolCalls } from './chatAgent.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { version } = JSON.parse(fs.readFileSync(path.join(HERE, '../package.json'), 'utf8'));
@@ -216,8 +216,12 @@ export function createApp({
       }
       answer(200, reply({ assistantText: proposal.assistantText || describeActions(actions, source) }));
     } catch (e) {
-      if (actions.length) return answer(e.status || 500, reply({ error: e.code || 'internal_error', message: e instanceof LabError || e instanceof WorkspaceError ? `${e.message} Actions already completed are listed; later actions were not run.` : 'Something went wrong in the lab. Actions already completed are listed; later actions were not run.', stoppedAfter: actions.length, ...said() }));
-      if (e instanceof LabError) return answer(e.status, reply({ error: e.code, message: e.message, ...(e.observed ? { observed: e.observed } : {}), ...said() }));
+      // Visitor words for a failed agent request, one place: the code stays as `error` and
+      // the raw sentence is replaced by friendlyAgentError (the code and the observed Real
+      // evidence are kept; 422 refusals and agent_not_available pass through unchanged).
+      const words = () => (e instanceof LabError || e instanceof WorkspaceError ? friendlyAgentError(e.code, e.message) : 'Something went wrong in the lab. Nothing ran.');
+      if (actions.length) return answer(e.status || 500, reply({ error: e.code || 'internal_error', message: `${words()} Prior completed actions and this failed action are listed; later actions were not run.`, stoppedAfter: actions.length, ...said() }));
+      if (e instanceof LabError) return answer(e.status, reply({ error: e.code, message: words(), ...(e.observed ? { observed: e.observed } : {}), ...said() }));
       return next(e);
     } finally { if (busyId) agentBusy.delete(busyId); }
   });

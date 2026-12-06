@@ -142,6 +142,28 @@ test('REAL AGENT: response byte and redirect limits are observed, not followed o
   assert.equal(bounced.error.code, 'private_address');
 });
 
+test('REAL AGENT: an upstream 429 reads as rate-limited in visitor words, with the code and the raw observation kept', async () => {
+  const f = await agentFake(({ res }) => { res.writeHead(502, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { type: 'upstream_error', message: 'the LLM gateway answered HTTP 429' } })); });
+  const lab = await startLab({ env: envFor(f.url), gatewayTestOverride: OVERRIDE });
+  try {
+    const r = await lab.send('POST', '/api/agent', { message: 'run clean' }, { 'x-workspace': 'rate-limited' });
+    assert.equal(r.status, 502, r.text);
+    assert.equal(r.json.error, 'agent_provider_error');
+    assert.match(r.json.message, /rate-limited right now/);
+    assert.match(r.json.message, /one chat per minute/);
+    assert.match(r.json.message, /no mock answer was substituted/);
+    // the raw observed upstream body stays on the reply for the evidence step
+    assert.equal(r.json.observed.status, 502);
+    assert.match(r.json.observed.text, /HTTP 429/);
+    // the evidence hop names the failure in the same words and keeps the raw body
+    const hops = (await import('../src/agentHops.js')).agentHops({ message: 'run clean', status: r.status, body: r.json, language: { ran: true, ok: false, assistantText: null } });
+    const model = hops.find((h) => h.kind === 'agent-model');
+    assert.equal(model.verdict, 'error');
+    assert.match(model.note, /rate-limited right now/);
+    assert.match(model.response.body.text, /HTTP 429/);
+  } finally { await lab.close(); await f.close(); }
+});
+
 async function agentFake(handler) {
   const seen = []; const sockets = new Set();
   const server = http.createServer((req, res) => {
@@ -163,7 +185,7 @@ test('REAL AGENT: malformed JSON, timeouts and incomplete responses are named fa
     const f = await agentFake(handler); const lab = await startLab({ env: envFor(f.url), gatewayTestOverride: { ...OVERRIDE, ...(name === 'timeout' ? { agentTimeoutMs: 15 } : {}) } });
     try {
       const r = await lab.send('POST', '/api/agent', { message: 'Run this prompt: hello' }, { 'x-workspace': `agent-${name}` });
-      assert.equal(r.status, 502, `${name}: ${r.text}`); assert.equal(r.json.error, 'agent_provider_error'); assert.match(r.json.message, /No Mock response was substituted/);
+      assert.equal(r.status, 502, `${name}: ${r.text}`); assert.equal(r.json.error, 'agent_provider_error'); assert.match(r.json.message, /no mock answer was substituted/);
       assert.equal((await lab.get('/api/key', { 'x-workspace': `agent-${name}` })).json.authority, 'enforcing');
       if (name !== 'timeout') assert.equal(f.seen.length, 1);
       // With a deliberately tiny timeout, Dart/Node scheduling may expire the request before the fake accepts it.
@@ -246,7 +268,7 @@ test('AGENT: partial failures retain and name only actions already completed', a
     const r = await lab.send('POST', '/api/agent', { message: 'explain and probe' }, { 'x-workspace': 'partial-agent' });
     assert.equal(r.status, 409, r.text); assert.equal(r.json.error, 'inspector_not_active');
     assert.deepEqual(r.json.actions.map((a) => a.tool), ['explain']);
-    assert.match(r.json.message, /Actions already completed are listed; later actions were not run/);
+    assert.match(r.json.message, /Prior completed actions and this failed action are listed; later actions were not run/);
     assert.match(r.json.explanation, /Model Armor.*findings.*key.*decides/i);
     assert.equal((await lab.get('/api/log', { 'x-workspace': 'partial-agent' })).json.runs.length, 0);
     // The explanation is read-only; the probe failure produces no pseudo-success assistant summary.
