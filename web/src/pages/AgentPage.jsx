@@ -162,6 +162,7 @@ export default function AgentPage({ lab, onClear }) {
   const [run, setRun] = useState({ hops: [], key: 0 });
   const [selected, setSelected] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState(""); // the controlled composer's text: the lab owns it so Clear can empty it
   const idRef = useRef(0);
   const runKeyRef = useRef(0);
   const real = lab.source === "real";
@@ -172,12 +173,16 @@ export default function AgentPage({ lab, onClear }) {
   const live = useRevealedHops({ hops: run.hops, runKey: run.key });
   useEffect(() => { if (live.last) setSelected(live.last.n); }, [live.revealed, run.key]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // One handler for typed and picked text (criterion 21).
+  // One handler for typed and picked text (criterion 21). The pinned composer calls
+  // onSubmit() with no argument in controlled mode, so a send reads the draft; a chip or
+  // picker passes its text explicitly. Picked text never enters the draft: it sends
+  // straight away and the composer keeps showing what you typed.
   const ask = async (submitted) => {
-    const text = String(submitted || "").trim();
+    const text = String(submitted ?? draft).trim();
     if (!text || busy || lab.busy) return;
     const id = ++idRef.current;
     setBusy(true);
+    if (!submitted) setDraft(""); // a typed send empties the box; a picked prompt leaves it alone
     setTurns((t) => [...t, { id, you: text, working: true }]);
     // The response and its evidence adoption are one operation. Shell Reset may be requested now, but cannot be overtaken by this older action.
     await lab.runAgent(async (ticket) => {
@@ -197,6 +202,15 @@ export default function AgentPage({ lab, onClear }) {
         if (r.body?.actions?.some((a) => a.tool === "reset_demo" && a.ok)) { markWorkspaceUnused(); await lab.reload(); }
       } finally { lab.abandonAgent(ticket); setBusy(false); }
     });
+  };
+
+  // Clear (lab-owned, UI only): empties the composer draft and the transcript, and puts
+  // the evidence back to its starter state. Nothing server-side is touched — the key, the
+  // last run and the workspace evidence stay exactly as they were (Reset is that job).
+  const clearChat = () => {
+    if (busy || lab.busy) return;
+    setDraft(""); setTurns([]); setSelected(null);
+    setRun({ hops: [], key: ++runKeyRef.current }); // a fresh key: the reveal plays from empty
   };
 
   const openResult = () => {
@@ -236,6 +250,7 @@ export default function AgentPage({ lab, onClear }) {
       <div className="agent-lane-line">
         <Chip state={real ? (lane?.available ? "info" : "warn") : "ok"} testId="agent-lane">{real ? `Real language · ${lane?.available ? "configured" : "unavailable"}` : "Mock language · offline rules"}</Chip>
         <span className="muted">{real ? "The configured Real route proposes tool calls; this server validates them. Mock scenarios and teaching-key controls stay simulated. A failed Real route never falls back to Mock." : "A bounded demo driver, not an autonomous agent: Mock reads your words with a small set of fixed rules, not an LLM."}</span>
+        <button type="button" className="agent-clear" data-testid="agent-clear" disabled={busy || lab.busy} title="Empty the message box and the transcript; the key and the evidence on the server stay as they are" onClick={clearChat}>Clear chat</button>
       </div>
       {real && !lane?.available && <p className="notice" data-tone="error" role="alert" data-testid="agent-unavailable">{visible(lane?.reason || "Demo agent Real is not configured.")} No Mock answer will be substituted.</p>}
       <AgentRunLayout
@@ -248,7 +263,7 @@ export default function AgentPage({ lab, onClear }) {
           scrollKey={last?.id}
           chips={{ label: "Try one", items: SUGGESTIONS.map((s) => ({ id: s.id, text: s.label, onPick: () => ask(s.prompt) })) }}
           picker={{ heading: "All prompts", label: "All prompts", groups: groups.map((g) => ({ ...g, items: g.items.map((it) => ({ ...it, testId: `prompt-${it.id}`, onPick: () => ask(it.text) })) })) }}
-          composer={{ kind: "chat", onSubmit: ask, running: busy || lab.busy, maxLength: 2000, placeholder: "Try: run the injection scenario", history: turns.map((t) => t.you), actions: <button type="button" onClick={onClear} title="Clear the prompt, responses and evidence; restore only this workspace's key to defaults">Clear demo</button> }} />}
+          composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: ask, running: busy || lab.busy, maxLength: 2000, placeholder: "Try: run the injection scenario", history: turns.map((t) => t.you), actions: <button type="button" onClick={onClear} title="Clear the prompt, responses and evidence; restore only this workspace's key to defaults">Clear demo</button> }} />}
         evidence={<EvidenceColumn
           hops={run.hops} shown={live.shown} started={live.revealed > 0} selected={selected} onSelect={setSelected} onCloseDetail={() => setSelected(null)}
           working={live.playing} JsonView={Json} onReplay={live.replay} saveTurns={saveTurnsOf(turns, run.key)}

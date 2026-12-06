@@ -21,4 +21,6 @@
 /* The chip line above the chat and the run detail under the evidence. */
 .agent-lane-line { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
 .agent-lane-line .muted { margin: 0; }
+.agent-lane-line .agent-clear { margin-left: auto; min-height: 34px; padding: 4px 12px; font-size: 13px; border-color: var(--border); background: var(--surface-2); }
+.agent-lane-line .agent-clear:hover:not([disabled]) { border-color: var(--accent); }
 .agent-detail { border-top: 1px solid var(--border); margin-top: 12px; padding-top: 10px; display: grid; gap: 8px; min-width: 0; }
