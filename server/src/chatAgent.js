@@ -67,7 +67,7 @@ export function describeActions(actions = [], source = 'mock') {
     } else if (a.tool === 'run_prompt') {
       if (a.source === 'real') {
         const status = Number.isInteger(a.run?.status) ? a.run.status : Number.isInteger(a.run?.httpStatus) ? a.run.httpStatus : null;
-        said.push(`Real call: I sent your prompt to the configured inspector route${status ? `: HTTP ${status}` : ''}, result ${a.outcome}. What came back is in the evidence.`);
+        said.push(`Real call: I sent your prompt to the configured AI Guard provider route${status ? `: HTTP ${status}` : ''}, result ${a.outcome}. What came back is in the evidence.`);
       } else said.push(`I ran your prompt on the key (result: ${a.outcome}). The steps are in the evidence.`);
     } else if (a.tool === 'reset_demo') {
       said.push(`I reset this workspace: ${a.cleared} earlier run and log entr${a.cleared === 1 ? 'y' : 'ies'} cleared.`);
@@ -90,12 +90,12 @@ function parseConfiguration(body) {
     settings[key] = value;
   };
   const patterns = [
-    [/(?:the\s+)?(?:model armor|model armour|inspector)(?:\s+to)?\s+(advisory|enforcing)\b/i, (m) => { assign('inspector', 'model-armor'); assign('authority', m[1]); }],
-    [/(?:the\s+)?inspector(?:\s+to)?\s+(azure|bedrock)\b/i, (m) => assign('inspector', m[1] === 'azure' ? 'azure-content-safety' : 'bedrock-guardrails')],
+    [/(?:the\s+)?(?:model armor|model armour|inspector|AI Guard(?: provider)?)(?:\s+to)?\s+(advisory|enforcing)\b/i, (m) => { assign('inspector', 'model-armor'); assign('authority', m[1]); }],
+    [/(?:the\s+)?(?:inspector|AI Guard(?: provider)?)(?:\s+to)?\s+(azure|bedrock)\b/i, (m) => assign('inspector', m[1] === 'azure' ? 'azure-content-safety' : 'bedrock-guardrails')],
     [/(?:the\s+)?(?:advisory|enforcing)\b/i, (m) => assign('authority', m[0].replace(/^the\s+/i, ''))],
     [/fail[ -]?(open|closed)\b/i, (m) => assign('failMode', m[1])],
-    [/(?:healthy inspector|(?:it|(?:the\s+)?inspector)(?:\s+to)?\s+healthy)\b/i, () => assign('inspectorState', 'healthy')],
-    [/(?:(?:it|(?:the\s+)?inspector)(?:\s+to)?\s+)?unreachable\b/i, () => assign('inspectorState', 'unreachable')],
+    [/(?:healthy (?:inspector|AI Guard(?: provider)?)|(?:it|(?:the\s+)?(?:inspector|AI Guard(?: provider)?))(?:\s+to)?\s+healthy)\b/i, () => assign('inspectorState', 'healthy')],
+    [/(?:(?:it|(?:the\s+)?(?:inspector|AI Guard(?: provider)?))(?:\s+to)?\s+)?unreachable\b/i, () => assign('inspectorState', 'unreachable')],
     [/(?:timeout(?:\s+to)?\s+)?(\d{2,5})\s*(?:ms|milliseconds?)\b/i, (m) => assign('timeoutMs', Number(m[1]))],
   ];
   while (rest) {
@@ -106,7 +106,7 @@ function parseConfiguration(body) {
     }
     if (!found) throw refuse('Name a supported key setting.');
     if (!rest) break;
-    const separator = /^(?:\s*[,;]\s*(?:then\s+|and\s+)?|\s+(?:and|then)\s+)(?:make\s+(?:it|the\s+inspector)\s+)?/i.exec(rest);
+    const separator = /^(?:\s*[,;]\s*(?:then\s+|and\s+)?|\s+(?:and|then)\s+)(?:make\s+(?:it|the\s+(?:inspector|AI Guard(?: provider)?))\s+)?/i.exec(rest);
     if (!separator) throw refuse('Name a supported key setting.');
     rest = rest.slice(separator[0].length);
     if (!rest) throw refuse('Name a supported key setting.');
@@ -188,8 +188,8 @@ export function validateToolCalls(body, scrub = (s) => s, mode = 'real') {
     if (!['explain', 'run_scenario', 'configure_key', 'run_prompt', 'reset_demo'].includes(c.tool)) throw new LabError('unsupported_tool', 'The agent can explain Model Armor, run a known scenario, configure the existing key, run a bounded prompt or reset this workspace.', 422);
     try {
       if (c.tool === 'explain') { if (Object.keys(c.arguments).length !== 1 || c.arguments.topic !== 'model-armor') throw new Error('explain accepts topic model-armor'); args = { topic: c.arguments.topic }; }
-      else if (c.tool === 'run_scenario') { if (Object.keys(c.arguments).length !== 1 || !findScenario(c.arguments.scenarioId)) throw new Error('scenarioId must name one of the 11 Inspector scenarios'); args = { scenarioId: c.arguments.scenarioId }; }
-      else if (c.tool === 'configure_key') { args = validateKeyPatch(c.arguments); if (args.inspector !== undefined && !INSPECTOR_IDS.includes(args.inspector)) throw new Error('unknown inspector'); }
+      else if (c.tool === 'run_scenario') { if (Object.keys(c.arguments).length !== 1 || !findScenario(c.arguments.scenarioId)) throw new Error('scenarioId must name one of the 11 AI Guard scenarios'); args = { scenarioId: c.arguments.scenarioId }; }
+      else if (c.tool === 'configure_key') { args = validateKeyPatch(c.arguments); if (args.inspector !== undefined && !INSPECTOR_IDS.includes(args.inspector)) throw new Error('unknown AI Guard provider'); }
       else if (c.tool === 'run_prompt') { if (Object.keys(c.arguments).length !== 1) throw new Error('run_prompt accepts only prompt'); args = { prompt: mode === 'real' ? validateRealAgentPrompt(c.arguments.prompt) : (validatePrompt(c.arguments.prompt), c.arguments.prompt) }; }
       else if (c.tool === 'reset_demo') { if (Object.keys(c.arguments).length) throw new Error('reset_demo accepts no arguments'); args = {}; }
       else throw new LabError('unsupported_tool', 'The agent can explain Model Armor, run a known scenario, configure the existing key, run a bounded prompt or reset this workspace.', 422);

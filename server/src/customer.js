@@ -21,7 +21,7 @@ export const CAST_SHORT = Object.freeze({ brand: 'castBrand', app: 'castApp', ta
 const IDENTIFIER_KEYS = new Set(['keyName']);
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
-export const DEFAULTS = Object.freeze({ name: LAB_NAME, tagline: 'One external inspector per LLM key, and the authority cap that holds it advisory.', vertical: DEFAULT_VERTICAL });
+export const DEFAULTS = Object.freeze({ name: LAB_NAME, tagline: 'One AI Guard provider per LLM key, and the authority cap that holds it advisory.', vertical: DEFAULT_VERTICAL });
 
 const hasMarkup = (t) => /[<>]/.test(t) || /\{\{|\}\}/.test(t) || /:\/\/|@/.test(t);
 // C0/C1 controls and Unicode format characters (bidi overrides, zero-width) can make shown text differ from what it says.

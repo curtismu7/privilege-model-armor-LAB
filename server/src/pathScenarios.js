@@ -87,7 +87,7 @@ export const PATH_SCENARIOS = [
     id: 'gemini-live-no-content-inspection',
     path: 'gemini-live',
     title: 'Gemini Live: the same injection is blocked on the HTTP path and not inspected on the Live path',
-    story: 'The key has an enforcing inspector. Over HTTP the gateway blocks the injection and never calls the model. Over a Gemini Live session the same text goes straight through: the gateway authenticates, controls the model, meters and audits, but does not look at the content. The lab shows what the HTTP path would have said for that turn; it did not run.',
+    story: 'The key has an enforcing AI Guard provider. Over HTTP the gateway blocks the injection and never calls the model. Over a Gemini Live session the same text goes straight through: the gateway authenticates, controls the model, meters and audits, but does not look at the content. The lab shows what the HTTP path would have said for that turn; it did not run.',
     steps: [
       { label: 'the injection over HTTP', http: { prompt: INJECTION } },
       { label: 'the same injection in a Live turn', live: { ...VALID, turns: [INJECTION] } },
@@ -122,7 +122,7 @@ export const PATH_SCENARIOS = [
     id: 'vertex-attached-service-account',
     path: 'vertex-service-account',
     title: 'Vertex AI: the key stores no credential, the attached service account reaches the model',
-    story: 'The key names the provider and the model and nothing else: no credential field. The gateway\'s attached service account holds a role that grants the call, so Vertex AI answers; the inspector ran first and the key\'s usage and ledger moved after.',
+    story: 'The key names the provider and the model and nothing else: no credential field. The gateway\'s attached service account holds a role that grants the call, so Vertex AI answers; the AI Guard provider ran first and the key\'s usage and ledger moved after.',
     steps: [{ label: 'role granted, clean prompt', vertex: { role: 'roles/aiplatform.user', prompt: CLEAN } }],
     expect: [
       { path: 'steps.0.vertex.run.outcome', op: 'eq', value: 'passed' },
@@ -164,7 +164,7 @@ export const PATH_SCENARIOS = [
     id: 'vertex-policy-still-applies',
     path: 'vertex-service-account',
     title: 'Vertex AI: the key\'s policy still applies before the service account is used',
-    story: 'An attached service account changes how the gateway reaches Vertex, not what the key allows. The enforcing inspector blocks the injection first (blocked_by_inspector, 403, origin gateway), so Vertex is never called and the service account is not used, even when it would have had the role.',
+    story: 'An attached service account changes how the gateway reaches Vertex, not what the key allows. The enforcing AI Guard provider blocks the injection first (blocked_by_inspector, 403, origin gateway), so Vertex is never called and the service account is not used, even when it would have had the role.',
     steps: [
       { label: 'role granted, injection', vertex: { role: 'roles/aiplatform.user', prompt: INJECTION } },
       { label: 'no role, injection: policy answers first', vertex: { role: 'none', prompt: INJECTION } },

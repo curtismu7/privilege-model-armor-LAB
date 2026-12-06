@@ -12,18 +12,18 @@ export function verdictOf(run) {
   const failedOpen = run.logged.some((l) => l.code === "failed_open");
   const inspected = run.hops.some((h) => h.hop !== "model" && h.result !== "skipped");
   if (run.outcome === "passed") {
-    if (logged.length) return { kind: "logged", state: "warn", chip: "LOGGED, THEN PASSED", line: `The inspector reported ${logged.length} finding${logged.length > 1 ? "s" : ""} but the key's authority is advisory: ${logged.length > 1 ? "they were" : "it was"} written to the gateway log and the call went through.` };
-    if (failedOpen) return { kind: "failed-open", state: "warn", chip: "PASSED, FAILED OPEN", line: "The inspector did not answer and the key fails open: the call went through unchecked, and the gateway log says so." };
-    if (!inspected) return { kind: "uninspected", state: "info", chip: "PASSED, NOT INSPECTED", line: "The key has no inspector, so nothing was checked." };
-    return { kind: "passed", state: "ok", chip: "PASSED", line: "The inspector found nothing in the prompt or in the answer, and the client got the answer." };
+    if (logged.length) return { kind: "logged", state: "warn", chip: "LOGGED, THEN PASSED", line: `The AI Guard provider reported ${logged.length} finding${logged.length > 1 ? "s" : ""} but the key's authority is advisory: ${logged.length > 1 ? "they were" : "it was"} written to the gateway log and the call went through.` };
+    if (failedOpen) return { kind: "failed-open", state: "warn", chip: "PASSED, FAILED OPEN", line: "The AI Guard provider did not answer and the key fails open: the call went through unchecked, and the gateway log says so." };
+    if (!inspected) return { kind: "uninspected", state: "info", chip: "PASSED, NOT INSPECTED", line: "The key has no AI Guard provider, so nothing was checked." };
+    return { kind: "passed", state: "ok", chip: "PASSED", line: "The AI Guard provider found nothing in the prompt or in the answer, and the client got the answer." };
   }
   const x = run.refusal || run.error;
   if (run.outcome === "blocked") return { kind: "blocked", state: "bad", chip: "BLOCKED", line: `The gateway stopped this call itself (origin ${x.origin}), ${x.direction === "response" ? "after the model had answered: the answer is withheld" : "before the model saw the prompt"}.`, code: x.code, status: x.status };
-  if (x.direction === "model") return { kind: "model-error", state: "bad", chip: "MODEL ERROR", line: `The model stub answered with an error (origin ${x.origin}, ${x.code}) after the prompt passed the inspector. The gateway passes that failure on; it is not a finding and not an inspector error.`, code: x.code, status: x.status };
-  return { kind: "error", state: "bad", chip: "NAMED ERROR", line: "The inspector answered with findings the gateway cannot read. That is never a pass: the call is stopped and the model is not called.", code: x.code, status: x.status };
+  if (x.direction === "model") return { kind: "model-error", state: "bad", chip: "MODEL ERROR", line: `The model stub answered with an error (origin ${x.origin}, ${x.code}) after the prompt passed the AI Guard provider. The gateway passes that failure on; it is not a finding and not an AI Guard provider error.`, code: x.code, status: x.status };
+  return { kind: "error", state: "bad", chip: "NAMED ERROR", line: "The AI Guard provider answered with findings the gateway cannot read. That is never a pass: the call is stopped and the model is not called.", code: x.code, status: x.status };
 }
 
-const nameOf = (run) => run.key.inspector || "no inspector";
+const nameOf = (run) => run.key.inspector || "no AI Guard provider";
 
 // The verdict first, as a card.
 export function Verdict({ run, kicker, label }) {
@@ -38,7 +38,7 @@ export function Verdict({ run, kicker, label }) {
       </h2>
       <p data-testid="verdict-line">{visible(v.line)}</p>
       <dl className="kv">
-        <dt>Inspector</dt><dd>{visible(nameOf(run))}, {run.key.authority}, fail {run.key.failMode}, timeout {run.key.timeoutMs} ms</dd>
+        <dt>AI Guard</dt><dd>{visible(nameOf(run))}, {run.key.authority}, fail {run.key.failMode}, timeout {run.key.timeoutMs} ms</dd>
         <dt>Findings</dt><dd data-testid="verdict-findings">{run.findingCount}</dd>
         <dt>Model called</dt><dd data-testid="verdict-model">{run.modelCalled ? "yes" : "no"}</dd>
         <dt>Tokens spent</dt><dd data-testid="verdict-tokens">{run.leftBehind.tokensSpent}</dd>
@@ -61,7 +61,7 @@ export function Findings({ run }) {
   return (
     <section className="card card--neutral" data-testid="findings" aria-label="Findings">
       <p className="kicker">Findings, with their categories</p>
-      {run.findings.length === 0 ? <p data-testid="findings-none"><Chip state="ok">no findings</Chip> The inspector reported nothing{run.hops.every((h) => h.hop === "model" || h.result === "skipped") ? " (there was no inspector)" : run.outcome === "passed" ? "" : ", or it was not asked"}.</p> : (
+      {run.findings.length === 0 ? <p data-testid="findings-none"><Chip state="ok">no findings</Chip> The AI Guard provider reported nothing{run.hops.every((h) => h.hop === "model" || h.result === "skipped") ? " (there was no AI Guard provider)" : run.outcome === "passed" ? "" : ", or it was not asked"}.</p> : (
         <div className="scroll">
           <table className="tbl tbl--wide">
             <caption className="sr-only">Findings</caption>
@@ -80,7 +80,7 @@ export function Findings({ run }) {
           </table>
         </div>
       )}
-      {CATEGORY_NOTE[run.key.inspector] && <p className="muted" data-testid="category-note">{CATEGORY_NOTE[run.key.inspector]} The stub rules say nothing about how any real inspector detects anything.</p>}
+      {CATEGORY_NOTE[run.key.inspector] && <p className="muted" data-testid="category-note">{CATEGORY_NOTE[run.key.inspector]} The stub rules say nothing about how any real AI Guard provider detects anything.</p>}
     </section>
   );
 }
@@ -142,7 +142,7 @@ export function Pair({ last, busy, onRun }) {
     <section className="card card--lesson" data-testid="pair-card" aria-label="Enforcing versus advisory">
       <p className="kicker">The lesson</p>
       <h2 className="card__title">Same finding, two outcomes: the authority cap</h2>
-      <p>The same prompt, the same finding. With the key <strong>advisory</strong> the finding is written to the gateway log and the call goes through; with it <strong>enforcing</strong> the gateway blocks it. The cap, not the inspector, decides.</p>
+      <p>The same prompt, the same finding. With the key <strong>advisory</strong> the finding is written to the gateway log and the call goes through; with it <strong>enforcing</strong> the gateway blocks it. The cap, not the AI Guard provider, decides.</p>
       {steps && steps.length === 2 ? (
         <div className="pair" data-testid="pair-result">{col(steps[0], "Advisory")}{col(steps[1], "Enforcing")}</div>
       ) : <p className="muted" data-testid="pair-empty">Not run yet.</p>}
@@ -207,7 +207,7 @@ export default function Result({ last, obs, source }) {
         )}
       </Card>
       {cur && <RunDetail run={cur.run} exchanges={cur.trace?.exchanges || []} obs={obs} source={source} kicker={`Step ${cur.i + 1}: ${cur.label}`} showRecord />}
-      <p className="muted" data-testid="obs-note">In this lab: Agent is the calling app, Privilege is the lab's model of the LLM gateway with its inspector (AI Guard), Resource server is the model. Person, Authorize and Agent gateway have nothing to log here and the panel says so. Times are when the lab computed them. A scenario's record covers all its steps.</p>
+      <p className="muted" data-testid="obs-note">In this lab: Agent is the calling app, Privilege is the lab's model of the LLM gateway with AI Guard and its provider, Resource server is the model. Person, Authorize and Agent gateway have nothing to log here and the panel says so. Times are when the lab computed them. A scenario's record covers all its steps.</p>
       <details className="card card--neutral" data-testid="raw-result"><summary>The raw result</summary><Json value={sc} label="The raw result" hot={HOT} /></details>
     </div>
   );

@@ -19,7 +19,7 @@ const LABEL = { 'inspect-prompt': 'Inspect the prompt', 'inspect-response': 'Ins
 
 const decisionOf = (h) => ({ id: `${h.n}-${h.hop}`, label: LABEL[h.hop] || h.hop, outcome: OUTCOME[h.result] || 'info', evidence: `${h.actor}: ${h.result} (${h.detail}); ${h.ms} ms of lab time.` });
 
-// The inspector's own reply for one inspection hop, as the stub gave it (never more than the run kept: category, severity, the lab's message).
+// The AI Guard provider's own reply for one inspection hop, as the stub gave it (never more than the run kept: category, severity, the lab's message).
 function inspectorReply(run, hop) {
   const direction = hop.hop === 'inspect-prompt' ? 'request' : 'response';
   if (/inspector_unavailable/.test(hop.detail)) return { status: 503, body: { error: 'unreachable', note: 'The stub did not answer; this is what the gateway saw.' } };
@@ -56,7 +56,7 @@ export function exchangesFor(run, opts = {}) {
     const direction = h.hop === 'inspect-prompt' ? 'request' : 'response';
     const reply = inspectorReply(run, h);
     return {
-      step: i + 2, title: `Gateway to inspector (${direction}): ${h.result}`, status: reply.status,
+      step: i + 2, title: `Gateway to AI Guard provider (${direction}): ${h.result}`, status: reply.status,
       trace: mockTrace({
         url: INSPECTOR_URL, authorization: MOCK_INSPECTOR, requestHeaders: { accept: null },
         rpc: { inspector: run.key.inspector, direction, text: direction === 'request' ? run.prompt : (run.response ?? WITHHELD) }, status: reply.status, body: reply.body, decisions: [decisionOf(h)],

@@ -10,32 +10,32 @@ const CALL_TITLE = { 'inspect-prompt': 'Inspect the prompt', 'inspect-response':
 const CALL_KIND = { 'inspect-prompt': 'inspect-prompt', 'inspect-response': 'inspect-response', model: 'model-call' };
 const TOOL_TITLE = {
   explain: () => 'Explain Model Armor',
-  configure_key: () => 'Change the key\'s inspector settings',
+  configure_key: () => 'Change the key\'s AI Guard provider settings',
   reset_demo: () => 'Reset this workspace',
-  run_prompt: (a) => (a.source === 'real' ? 'Send your prompt to the configured inspector route' : 'Run your prompt on the key'),
+  run_prompt: (a) => (a.source === 'real' ? 'Send your prompt to the configured AI Guard provider route' : 'Run your prompt on the key'),
   run_scenario: () => 'Run the scenario', // its title is the step's fact: a full title does not fit a diagram label
 };
-// One guard-path step (guardPath.js result words) as a hop. A blocked inspection is a deny, an inspector that failed is an error, and a clear
-// or logged (advisory) inspection and a model answer are ok. An inspector that did not answer (unreachable or timed out) is never green:
-// under fail open the gateway let the call through uninspected (an error of the inspector, not a deny), and under fail closed the refusal is the
+// One guard-path step (guardPath.js result words) as a hop. A blocked inspection is a deny, an AI Guard provider that failed is an error, and a clear
+// or logged (advisory) inspection and a model answer are ok. An AI Guard provider that did not answer (unreachable or timed out) is never green:
+// under fail open the gateway let the call through uninspected (an error of the AI Guard provider, not a deny), and under fail closed the refusal is the
 // key's setting, not a finding, and the step says so.
 const NO_ANSWER_CLOSED = /^inspector_(?:unavailable|timeout); failMode closed/;
 function callShape(h) {
   const base = CALL_TITLE[h.hop] || 'A gateway step';
   if (h.result === 'failed-open') return { title: `${base}: no answer, failed open`, verdict: 'error', fact: `no answer (unreachable or timed out): the gateway let the call through uninspected (fail open) · ${h.ms} ms of lab time` };
-  if (h.result === 'blocked' && NO_ANSWER_CLOSED.test(h.detail || '')) return { title: `${base}: no answer, failed closed`, verdict: 'deny', fact: `no answer: refused by fail closed · ${h.ms} ms of lab time`, note: 'The inspector did not answer: this refusal is the key\'s fail-closed setting, not an inspector finding.' };
+  if (h.result === 'blocked' && NO_ANSWER_CLOSED.test(h.detail || '')) return { title: `${base}: no answer, failed closed`, verdict: 'deny', fact: `no answer: refused by fail closed · ${h.ms} ms of lab time`, note: 'The AI Guard provider did not answer: this refusal is the key\'s fail-closed setting, not an AI Guard provider finding.' };
   return { title: base, verdict: h.result === 'blocked' ? 'deny' : h.result === 'error' ? 'error' : 'ok', fact: `${h.result} · ${h.ms} ms of lab time` };
 }
 const toolText = (tool, args) => `Tool call inside the lab server (no HTTP): ${tool} ${JSON.stringify(args ?? {})}`;
 
 // Actor ids: page, agent, lab, privilege (the AI Gateway) and llm (the agent's own model, Real only) are the shared lanes; 'Inspector' and
 // 'Model' (the model behind the gateway) are this lab's own, drawn as neutral lanes under that label.
-// The hops of one guard-path run: the app (the lab server, which holds the key) sends the prompt through the AI Gateway, the gateway calls the inspector
+// The hops of one guard-path run: the app (the lab server, which holds the key) sends the prompt through the AI Gateway, the gateway calls the AI Guard provider
 // and the model, then answers the app. The answer names the call it answers (answers: n).
 // A step that did not run (verdict skip) is collected in `later`: demo-hop/1 puts skipped steps after every step that ran.
 function runHops(push, run, later) {
   const ex = exchangesFor(run);
-  const send = push({ kind: 'gateway-call', title: 'Send the prompt through the AI Gateway', from: 'lab', to: 'privilege', verdict: 'ok', source: 'mock', request: ex[0].trace.request, fact: `${run.key.inspector || 'no inspector'} · ${run.key.authority} · fail ${run.key.failMode}` });
+  const send = push({ kind: 'gateway-call', title: 'Send the prompt through the AI Gateway', from: 'lab', to: 'privilege', verdict: 'ok', source: 'mock', request: ex[0].trace.request, fact: `${run.key.inspector || 'no AI Guard provider'} · ${run.key.authority} · fail ${run.key.failMode}` });
   const calls = run.hops.filter((h) => h.result !== 'skipped');
   calls.forEach((h, i) => {
     const t = ex[i + 1].trace;
@@ -52,7 +52,7 @@ function realInspectionHop(push, run) {
   const outcome = run.inspection?.observed ? run.inspection.outcome : null;
   const verdict = run.error ? 'error' : outcome === 'refused' ? 'deny' : outcome === 'allowed' ? 'ok' : 'error';
   push({
-    kind: 'real-inspection', title: 'Send your prompt to the configured inspector route', from: 'lab', to: 'privilege', verdict, source: 'real',
+    kind: 'real-inspection', title: 'Send your prompt to the configured AI Guard provider route', from: 'lab', to: 'privilege', verdict, source: 'real',
     request: { text: `No recorded request line: the lab does not keep a copy of the Real request it sent (${run.protocol || 'inspector route'}).` },
     response: { status, body: { findings: run.findings || [], inspection: run.inspection || null, ...(run.error ? { error: run.error } : {}) } },
     fact: run.error ? `${run.error.code}` : run.inspection?.observed ? 'observed response' : 'no verdict observed: unknown, not a pass',

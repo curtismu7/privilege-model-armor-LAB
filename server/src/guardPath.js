@@ -16,13 +16,13 @@ import { revealText } from './sanitize.js';
 export const safeShow = (text, max = 400) => revealText(maskPii(String(text ?? '')), max);
 
 const REFUSAL = {
-  blocked_by_inspector: { status: 403, message: 'The gateway blocked this call: the key\'s inspector reported a finding and its authority is enforcing.' },
-  inspector_unavailable: { status: 503, message: 'The gateway blocked this call: the key\'s inspector is unreachable and the key fails closed.' },
-  inspector_timeout: { status: 504, message: 'The gateway blocked this call: the key\'s inspector did not answer in time and the key fails closed.' },
+  blocked_by_inspector: { status: 403, message: 'The gateway blocked this call: the key\'s AI Guard provider reported a finding and its authority is enforcing.' },
+  inspector_unavailable: { status: 503, message: 'The gateway blocked this call: the key\'s AI Guard provider is unreachable and the key fails closed.' },
+  inspector_timeout: { status: 504, message: 'The gateway blocked this call: the key\'s AI Guard provider did not answer in time and the key fails closed.' },
 };
 
 const RANK = { low: 0, medium: 1, high: 2 };
-// One finding per category (the inspector may send several for one category): the highest severity, the messages merged (bounded).
+// One finding per category (the AI Guard provider may send several for one category): the highest severity, the messages merged (bounded).
 export function mergeByCategory(found) {
   const by = new Map();
   for (const f of found) {
@@ -55,7 +55,7 @@ export function runGuard(lab, { prompt }) {
     const name = direction === 'request' ? 'inspect-prompt' : 'inspect-response';
     const inspector = key.inspector;
     const startedAt = clock.now();
-    if (!inspector) { hop(name, 'gateway', startedAt, 'skipped', 'the key has no inspector'); return { stop: null }; }
+    if (!inspector) { hop(name, 'gateway', startedAt, 'skipped', 'the key has no AI Guard provider'); return { stop: null }; }
 
     const call = inspector.call({ text, direction });
     let unavailable = null; // 'inspector_unavailable' | 'inspector_timeout'
@@ -81,7 +81,7 @@ export function runGuard(lab, { prompt }) {
     }
     if (!found.length) { hop(name, inspector.id, startedAt, 'clear', '0 findings'); return { stop: null }; }
 
-    found = mergeByCategory(found); // one finding per category and direction, whatever the inspector sent
+    found = mergeByCategory(found); // one finding per category and direction, whatever the AI Guard provider sent
     const action = key.authority === 'enforcing' ? 'blocked' : 'logged';
     for (const f of found) {
       findings.push({ direction, category: f.category, severity: f.severity, messages: f.messages.map((m) => revealText(m, BOUNDS.maxMessageChars)), action });

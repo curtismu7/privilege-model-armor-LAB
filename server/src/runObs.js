@@ -27,7 +27,7 @@ const HOP_WORDS = {
   logged: (h) => `${h.actor} reported ${h.detail}.`,
   'failed-open': (h) => `${h.actor} did not answer in time: ${h.detail}; the call went on.`,
   error: (h) => `${h.actor} answered with findings the gateway cannot read (${h.detail}); the call is stopped.`,
-  skipped: () => 'The key has no inspector, so nothing was inspected.',
+  skipped: () => 'The key has no AI Guard provider, so nothing was inspected.',
 };
 
 // runs: [{ run, label? }] in order (a live run is one; a scenario is one per prompt step). baseMs: wall-clock ms at the start. Returns events in time order.
@@ -88,11 +88,11 @@ export function eventsForPath(steps, { baseMs }) {
 
 const WHY = {
   person: 'This lab has no signed-in person: the key belongs to an app.',
-  authorize: 'This lab has no separate authorization decision: the inspector and its authority are the only gate, shown under Privilege.',
+  authorize: 'This lab has no separate authorization decision: the AI Guard provider and its authority are the only gate, shown under Privilege.',
   gateway: 'This lab has no agent gateway hop. The lab model of the LLM gateway and its AI Guard is shown under Privilege.',
   agent: 'No call was made.', privilege: 'No call was made.', resource: 'The model was not called in this run (the prompt was stopped before it).',
 };
-const PRODUCT = { agent: 'lab mock app', privilege: 'lab mock gateway and inspector stub', resource: 'lab mock model' };
+const PRODUCT = { agent: 'lab mock app', privilege: 'lab mock gateway and AI Guard provider stub', resource: 'lab mock model' };
 
 export function mockLayers(events) {
   return LAYERS.map((layer) => ({
@@ -116,12 +116,12 @@ export function eventsForReal(result, { baseMs }) {
   return [
     { at, layer: 'agent', outcome: 'info', message: `The lab sent its ${inspector ? 'inspector HTTP request' : 'Gemini Live WebSocket request'} through the owner-configured gateway route.` },
     { at, layer: 'privilege', outcome: result.error ? 'info' : (result.inspection?.outcome || 'info'), message: result.error ? `The configured route returned an error: ${result.error.code}.` : inspector ? `The configured route answered HTTP ${result.status}; ${result.inspection?.observed ? `it supplied ${result.inspection.value}` : 'no supported verdict was supplied'}.` : `The WebSocket session observed ${result.completedTurns || 0} completed turns and ${result.events?.length || 0} events.`, detail: inspector ? { status: result.status, findings: result.findings?.length || 0 } : { protocol: result.protocol, turns: result.completedTurns || 0 } },
-    { at, layer: 'resource', outcome: 'info', message: inspector ? 'The lab did not call a model provider on this inspector probe route.' : `${result.responseText ? 'Response text was returned on the wire.' : 'No model response text was observed on this connection.'} No product audit log was read.` },
+    { at, layer: 'resource', outcome: 'info', message: inspector ? 'The lab did not call a model provider on this AI Guard provider probe route.' : `${result.responseText ? 'Response text was returned on the wire.' : 'No model response text was observed on this connection.'} No product audit log was read.` },
   ];
 }
 
 // Where a run leaves logs and where they could stream (rule 27: the README says the same). The lab reads no log and claims no product logged anything.
 export const STREAMS = Object.freeze([
   { product: 'This lab (stdout)', lives: 'one line per decision on the lab\'s standard output (docker logs)', streams: 'a collector could ship it to a log index; this lab does not' },
-  { product: 'The AI Gateway (PingOne Privilege)', lives: 'product logs are not read in either Mock or Real; this lab displays only received wire responses', streams: 'the Privilege SIEM export; whether the product logs an inspector\'s finding, and how, is UNVERIFIED' },
+  { product: 'The AI Gateway (PingOne Privilege)', lives: 'product logs are not read in either Mock or Real; this lab displays only received wire responses', streams: 'the Privilege SIEM export; whether the product logs an AI Guard provider\'s finding, and how, is UNVERIFIED' },
 ]);

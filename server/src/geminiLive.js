@@ -1,7 +1,7 @@
 // The Gemini Live path of one session, on the lab clock: a WebSocket session through the gateway with a virtual key.
 //   upgrade   -> the gateway checks the virtual key (missing or revoked: 401 before any session) and the model control (a model off the key's list: 403).
 //   turns     -> every turn is metered (tokens in and out, spent from the key's ledger) and audited (one row per turn, never the text).
-//   inspection-> NONE. The gateway does not inspect the content of a Live session: the key's inspector never runs here. That is the lesson, and the
+//   inspection-> NONE. The gateway does not inspect the content of a Live session: the key's AI Guard provider never runs here. That is the lesson, and the
 //                lab shows it by also asking, for each turn, what the HTTP path would have done with the same text (a lab comparison; it is not run on this path).
 // Every status, code, latency and token count here is this lab's model, UNVERIFIED against the product. The deck's claims are Ping's and also UNVERIFIED.
 import { BOUNDS } from './bounds.js';
@@ -39,8 +39,8 @@ export function validateLiveRequest(body) {
   return { keyState: body.keyState, model: body.model, turns: body.turns };
 }
 
-// What the HTTP path would have said about this text with the key's inspector (a fresh default key: Model Armor stub, enforcing). A lab comparison asked of a SEPARATE,
-// detached copy of that inspector: the key's own inspector is never called on the Live path (a test spies on it), and this question costs the session nothing (no clock, no tokens).
+// What the HTTP path would have said about this text with the key's AI Guard provider (a fresh default key: Model Armor stub, enforcing). A lab comparison asked of a SEPARATE,
+// detached copy of that inspector: the key's own AI Guard provider is never called on the Live path (a test spies on it), and this question costs the session nothing (no clock, no tokens).
 function httpWould(lab, text) {
   const on = lab.keyInspector.inspector;
   if (!on) return { verdict: 'not-inspected', categories: [] };

@@ -65,14 +65,14 @@ export function createRealLanes({ env = {}, now = Date.now, log = () => {}, test
 
   async function inspect(prompt) {
     if (current !== 'real' || !settings.inspector.available) return { error: { code: 'inspector_not_active', message: current === 'real' ? settings.inspector.reason : 'Inspector Real is not active. Select Real first.' } };
-    if (inspectorBusy) return { lane: 'inspector', source: 'real', httpStatus: 429, status: null, protocol: INSPECTOR_PROTOCOL, model: scrub(settings.inspector.model, 100), headers: [], findings: [], inspection: { observed: false, unknown: true, statement: 'No route response was received for this request; the lane is busy. This is not a pass.' }, contentInspection: { inferred: false }, error: { code: 'busy', message: 'Another inspector request is still running.' } };
+    if (inspectorBusy) return { lane: 'inspector', source: 'real', httpStatus: 429, status: null, protocol: INSPECTOR_PROTOCOL, model: scrub(settings.inspector.model, 100), headers: [], findings: [], inspection: { observed: false, unknown: true, statement: 'No route response was received for this request; the lane is busy. This is not a pass.' }, contentInspection: { inferred: false }, error: { code: 'busy', message: 'Another AI Guard provider request is still running.' } };
     inspectorBusy = true;
     const started = now();
     try {
       const r = await requestInspector({ settings: settings.inspector, prompt, loopback: loopbackInspector, lookup: test.lookup, timeoutMs: inspectorTimeout });
       r.latencyMs = Math.max(0, Math.round(now() - started));
       log(`${new Date(now()).toISOString()} privilege-model-armor-lab real-inspector status=${r.status || '-'} latencyMs=${r.latencyMs}`);
-      if (!r.error && (r.status < 200 || r.status >= 300)) r.error = { code: r.status === 401 || r.status === 403 ? 'key_rejected' : r.status === 429 ? 'gateway_rate_limited' : r.status >= 300 && r.status < 400 ? 'redirect_not_followed' : 'gateway_error', message: `The inspector gateway answered HTTP ${r.status}; no success is inferred.` };
+      if (!r.error && (r.status < 200 || r.status >= 300)) r.error = { code: r.status === 401 || r.status === 403 ? 'key_rejected' : r.status === 429 ? 'gateway_rate_limited' : r.status >= 300 && r.status < 400 ? 'redirect_not_followed' : 'gateway_error', message: `The AI Guard provider gateway answered HTTP ${r.status}; no success is inferred.` };
       return {
         lane: 'inspector', source: 'real', ...r, model: scrub(settings.inspector.model, 100), prompt: scrub(prompt, REAL_LIMITS.maxPromptChars), findings: r.findings || [],
         inspection: r.verdict && !r.error ? { observed: true, ...r.verdict } : { observed: false, unknown: true, statement: 'No supported allow/block verdict was observed from a valid response. Absence of a verdict is unknown, not a pass.' },
@@ -80,7 +80,7 @@ export function createRealLanes({ env = {}, now = Date.now, log = () => {}, test
         note: 'REAL response from the owner-configured gateway route; not a product log. The route wire contract is named in the spec and README.',
       };
     } catch (e) {
-      return { lane: 'inspector', source: 'real', status: null, latencyMs: Math.max(0, Math.round(now() - started)), headers: [], error: { code: 'transport_error', message: scrub(e?.code || 'The inspector call failed.', 200) } };
+      return { lane: 'inspector', source: 'real', status: null, latencyMs: Math.max(0, Math.round(now() - started)), headers: [], error: { code: 'transport_error', message: scrub(e?.code || 'The AI Guard provider call failed.', 200) } };
     } finally { inspectorBusy = false; }
   }
 
@@ -102,7 +102,7 @@ export function createRealLanes({ env = {}, now = Date.now, log = () => {}, test
   async function live(turnTexts) {
     if (current !== 'real' || !settings.gemini.available) return { error: { code: 'gemini_not_active', message: current === 'real' ? settings.gemini.reason : 'Gemini Real is not active. Select Real first.' } };
     const events = []; const turns = []; const observedText = [];
-    const base = { lane: 'gemini', source: 'real', protocol: LIVE_PROTOCOL, model: scrub(settings.gemini.model, 100), transport: 'websocket', contentInspection: { ran: false, statement: 'No content inspection is inferred merely because the inspector lane is configured. Only explicit inspection evidence in an event would count.' }, events, turns };
+    const base = { lane: 'gemini', source: 'real', protocol: LIVE_PROTOCOL, model: scrub(settings.gemini.model, 100), transport: 'websocket', contentInspection: { ran: false, statement: 'No content inspection is inferred merely because the AI Guard provider lane is configured. Only explicit inspection evidence in an event would count.' }, events, turns };
     if (liveActive >= REAL_LIMITS.concurrentSessions) return { ...base, httpStatus: 429, outcome: 'refused', opened: false, upgraded: false, completedTurns: 0, responseText: '', error: { code: 'busy', message: 'Another Real Gemini session is still open.' } };
     liveActive += 1;
     const started = now();
