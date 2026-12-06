@@ -1,6 +1,6 @@
 # Agent Clear demo spec
 
-**Status:** implemented; Mock verification passed, independent review pending  **Owner:** Curtis Muir  **Tier:** Demo (Tier 2)
+**Status:** implemented; Mock verification and independent review passed; owner approval pending  **Owner:** Curtis Muir  **Tier:** Demo (Tier 2)
 
 ## Goal
 Give a presenter a visible **Clear demo** button beside the agent prompt. One deliberate click clears the composer, transcript and agent evidence and restores only this browser workspace's key and lab state to defaults.
@@ -24,4 +24,4 @@ A second Reset implementation, a new confirmation flow, changing other workspace
 The approved left-column shared agent-run layout; the five bounded agent tools; existing shell Reset and typed reset behavior; workspace isolation; Mock/Real source honesty; existing pages and all vendored bytes.
 
 ## Verification plan
-Added failing-first UI regressions in `web/src/test/chatAgent.test.jsx`, including a separate-workspace key and failed-reset preservation. The complete `npm test` passed (230 server + 638 web + 42 script tests), along with `npm run build`, `PORT=17846 npm run doctor` (zero outbound attempts; default 7846 belongs to the untouched deployment) and `scripts/check-ui-standard.sh`. Playwright verified desktop/mobile light/dark, Enter and Space activation, failed-reset preservation, another workspace's key and zero outbound browser requests. Obtain independent review of the exact committed diffs. Merge and redeploy only with the owner's explicit go.
+Added failing-first UI regressions in `web/src/test/chatAgent.test.jsx`, including a separate-workspace key and failed-reset preservation. The complete `npm test` passed (230 server + 642 web + 42 script tests), along with `npm run build`, `PORT=17846 npm run doctor` (zero outbound attempts; default 7846 belongs to the untouched deployment) and `scripts/check-ui-standard.sh`. Playwright verified desktop/mobile light/dark, Enter and Space activation, failed-reset preservation, another workspace's key, queued Reset ordering, accessible busy controls and zero outbound browser requests. Independent review of the final changes found no code defects. Merge and redeploy only with the owner's explicit go.
