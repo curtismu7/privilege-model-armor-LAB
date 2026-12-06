@@ -57,14 +57,14 @@ export function createRealLanes({ env = {}, now = Date.now, log = () => {}, test
       if (source === 'mock') { current = source; revision += 1; return { ok: true, source, revision }; }
       if (source === 'live') return { ok: false, status: 409, error: 'real_not_available', message: 'Select "real" for the configured gateway lanes. There is no separate "live" source.' };
       if (source !== 'real') return { ok: false, status: 400, error: 'bad_source', message: 'source must be "mock" or "real"' };
-      if (!settings.inspector.available && !settings.gemini.available && !settings.agent.available) return { ok: false, status: 409, error: 'real_not_available', message: `Inspector: ${settings.inspector.reason} Gemini: ${settings.gemini.reason} Demo agent: ${settings.agent.reason}` };
+      if (!settings.inspector.available && !settings.gemini.available && !settings.agent.available) return { ok: false, status: 409, error: 'real_not_available', message: `AI Guard: ${settings.inspector.reason} Gemini: ${settings.gemini.reason} Demo agent: ${settings.agent.reason}` };
       current = source; revision += 1; return { ok: true, source, revision, realAvailable: true };
     },
   };
   const laneView = (lane, name) => ({ available: lane.available, reason: lane.reason, active: current === 'real' && lane.available, busy: name === 'inspector' ? inspectorBusy : liveActive > 0, via: lane.available ? (lane.url) : null, model: lane.model, protocol: lane.protocol, ...(name === 'inspector' ? { headerRule: 'Inspection/verdict headers and request ids only.' } : { limits: { maxTurns: REAL_LIMITS.maxTurns, maxTurnChars: REAL_LIMITS.maxTurnChars, maxEvents: REAL_LIMITS.maxLiveEvents, maxEventBytes: REAL_LIMITS.maxLiveEventBytes, timeoutMs: liveTimeout, concurrentSessions: REAL_LIMITS.concurrentSessions } }) });
 
   async function inspect(prompt) {
-    if (current !== 'real' || !settings.inspector.available) return { error: { code: 'inspector_not_active', message: current === 'real' ? settings.inspector.reason : 'Inspector Real is not active. Select Real first.' } };
+    if (current !== 'real' || !settings.inspector.available) return { error: { code: 'inspector_not_active', message: current === 'real' ? settings.inspector.reason : 'AI Guard Real is not active. Select Real first.' } };
     if (inspectorBusy) return { lane: 'inspector', source: 'real', httpStatus: 429, status: null, protocol: INSPECTOR_PROTOCOL, model: scrub(settings.inspector.model, 100), headers: [], findings: [], inspection: { observed: false, unknown: true, statement: 'No route response was received for this request; the lane is busy. This is not a pass.' }, contentInspection: { inferred: false }, error: { code: 'busy', message: 'Another AI Guard provider request is still running.' } };
     inspectorBusy = true;
     const started = now();
@@ -169,7 +169,7 @@ export function createRealLanes({ env = {}, now = Date.now, log = () => {}, test
   return {
     mode,
     available: () => settings.inspector.available || settings.gemini.available || settings.agent.available,
-    reason: () => settings.inspector.available || settings.gemini.available || settings.agent.available ? null : `Inspector: ${settings.inspector.reason} Gemini: ${settings.gemini.reason} Demo agent: ${settings.agent.reason}`,
+    reason: () => settings.inspector.available || settings.gemini.available || settings.agent.available ? null : `AI Guard: ${settings.inspector.reason} Gemini: ${settings.gemini.reason} Demo agent: ${settings.agent.reason}`,
     status: () => ({ inspector: laneView(settings.inspector, 'inspector'), gemini: laneView(settings.gemini, 'gemini'), agent: { available: settings.agent.available, reason: settings.agent.reason, active: current === 'real' && settings.agent.available, busy: agentActive > 0, via: settings.agent.available ? scrubFactory(settings.agent.secret)(settings.agent.url, 300) : null, model: settings.agent.model, protocol: settings.agent.protocol, limits: { maxMessageChars: 2000, maxToolCalls: 4, timeoutMs: agentTimeout } }, liveActive }),
     allowedHosts: () => current === 'real' ? [...new Set([settings.inspector, settings.gemini, settings.agent].filter((l) => l.available && !l.loopbackTest).map((l) => l.host))] : [],
     inspect,

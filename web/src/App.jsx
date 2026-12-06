@@ -37,7 +37,7 @@ const PAGE_INTRO = {
   agent: (cast) => `${cast?.castBrand && cast?.castApp ? `${visible(cast.castBrand)} runs ${visible(cast.castApp)} through one LLM key with Model Armor on it. ` : ""}Ask the demo agent in your own words or pick a prompt: it can explain Model Armor, change the key, run a scenario or your own prompt. The lab validates and runs every action, and the evidence shows each call. A Real failure never becomes a Mock success.`,
   gemini: "A Gemini Live session over a WebSocket: the gateway authenticates the virtual key, controls the model, meters and audits each turn, and does not inspect the content. Run a scenario or open your own session.",
   vertex: "A key with no stored credential: the gateway's attached service account reaches Vertex AI, and policy and accounting still apply. Run a scenario or make your own call.",
-  diagram: "The flow from the app through AI Guard to the key's AI Guard provider, drawn from diagram-studio data. Drag the boxes, Simulate the arrows, Reset puts everything back.",
+  diagram: "The flow from the app through the AI Gateway's AI Guard to the key's provider, drawn from diagram-studio data. Drag the boxes, Simulate the arrows, Reset puts everything back.",
   stories: "Eleven stories as data, told for an invented company. Each one opens the scenario it teaches. The talk track is the script behind them.",
   limits: "Exactly what the release notes say, and what is this lab's own model.",
 };

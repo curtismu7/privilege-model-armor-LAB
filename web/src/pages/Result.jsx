@@ -65,7 +65,7 @@ export function Findings({ run }) {
         <div className="scroll">
           <table className="tbl tbl--wide">
             <caption className="sr-only">Findings</caption>
-            <thead><tr><th scope="col" className="nowrap">Where</th><th scope="col" className="nowrap">Category</th><th scope="col">Severity</th><th scope="col">What the gateway did</th><th scope="col">Inspector's message</th></tr></thead>
+            <thead><tr><th scope="col" className="nowrap">Where</th><th scope="col" className="nowrap">Category</th><th scope="col">Severity</th><th scope="col">What the gateway did</th><th scope="col">AI Guard provider's message</th></tr></thead>
             <tbody>
               {run.findings.map((f, i) => (
                 <tr key={i} data-testid={`finding-${i}`}>

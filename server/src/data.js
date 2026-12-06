@@ -8,7 +8,7 @@ export const RELEASE_NOTES_DATE = '2026-11-21';
 export const SOURCED = Object.freeze([
   `A key can use an AI Guard provider; Model Armor is the one this lab models first (${RELEASE_NOTES_DATE} release notes).`,
   'A key has one AI Guard provider.',
-  'An authority setting caps the inspector: it can be held advisory, so its findings advise and do not enforce.',
+  'An authority setting caps the AI Guard provider: it can be held advisory, so its findings advise and do not enforce.',
   'The diagram data from diagram-studio also lists Azure AI Content Safety and Amazon Bedrock Guardrails as the other choices; the lab models both as stub alternatives.',
 ]);
 

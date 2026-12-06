@@ -23,8 +23,8 @@ A key can use an AI Guard provider (Model Armor, in AI Guard); an authority sett
 
 ## Unhappy paths (each has a test)
 - Oversized prompt (over 20000 characters, the kit provider's limit): `prompt_too_large` 413 before any inspection; non-string, empty or extra-field run bodies: `invalid_request`.
-- Key config: unknown fields (including `__proto__`, `constructor` and any credential-like field), bad authority, failMode, timeout (50 to 10000 ms, whole numbers) or inspector id, a state with no inspector: `invalid_key_config`; a refused request changes nothing.
-- Inspector findings are validated (object, list of at most 50, known category, severity low/medium/high, short message list): anything else is the named malformed error.
+- Key config: unknown fields (including `__proto__`, `constructor` and any credential-like field), bad authority, failMode, timeout (50 to 10000 ms, whole numbers) or AI Guard provider id, a state with no AI Guard provider: `invalid_key_config`; a refused request changes nothing.
+- AI Guard provider findings are validated (object, list of at most 50, known category, severity low/medium/high, short message list): anything else is the named malformed error.
 - API: bad Host 421, cross-origin write 403, non-JSON write 415, body over 128 KB 413 (a prompt of 20000 control characters is about 120 KB once JSON-escaped, so it is judged as a prompt, not refused as a body), `POST /api/mode` to real or live refused with a plain message. Texts shown are masked and inert; no credential field exists on the key or in any response.
 
 ## UNVERIFIED (lab model)

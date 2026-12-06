@@ -95,7 +95,7 @@ function HttpStep({ run }) {
   const v = verdictOf(run);
   return (
     <Card tone="neutral" kicker="The ordinary HTTP path" testId="http-step">
-      <p><Chip state={v.state} testId="http-chip">{v.chip}</Chip> {v.code && <code>{visible(v.code)}</code>} <span className="muted">HTTP {run.client.status}. AI Guard {visible(run.key.inspector)}, {run.key.authority}. Model called: {run.modelCalled ? "yes" : "no"}. Tokens spent: {run.leftBehind.tokensSpent}.</span></p>
+      <p><Chip state={v.state} testId="http-chip">{v.chip}</Chip> {v.code && <code>{visible(v.code)}</code>} <span className="muted">HTTP {run.client.status}. AI Guard provider {visible(run.key.inspector)}, {run.key.authority}. Model called: {run.modelCalled ? "yes" : "no"}. Tokens spent: {run.leftBehind.tokensSpent}.</span></p>
       <p className="muted">{visible(v.line)}</p>
     </Card>
   );
