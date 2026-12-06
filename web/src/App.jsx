@@ -12,6 +12,7 @@ import VertexPage from "./pages/VertexPage.jsx";
 import DiagramPage from "./pages/DiagramPage.jsx";
 import StoriesPage from "./pages/StoriesPage.jsx";
 import LimitsPage from "./pages/LimitsPage.jsx";
+import { apiUrl } from "./api";
 import { visible } from "./safeText";
 import { pageFromHash, shortcutTarget } from "./nav.js";
 
@@ -125,7 +126,7 @@ export default function App() {
           fontSize={{ value: fontStep, onChange: setFontStep }}
           present={{ active: presenter, onToggle: () => setPresenter((v) => !v) }}
           talkTrack={{ active: talkOpen, onToggle: () => setTalkOpen((v) => !v) }}
-          shelf
+          shelf={{ apiUrl: apiUrl("/api/shelf") }}
           help={{ href: "https://github.com/curtismu7/privilege-model-armor-LAB#readme" }}
           version={info?.version ? `v${info.version}` : null}
           onVersion={() => setAboutOpen((v) => !v)}
