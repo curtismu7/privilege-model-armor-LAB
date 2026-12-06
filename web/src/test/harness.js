@@ -14,8 +14,13 @@ export async function startLab({ overrides = {}, customer = validateConfig({}), 
     const u = new URL(typeof input === "string" ? input : input.url, base);
     const body = init.body ? (() => { try { return JSON.parse(init.body); } catch { return init.body; } })() : undefined;
     calls.push({ method: init.method || "GET", path: u.pathname, search: u.search, body });
+    // Pick a fixture by the browser's actual path. The real lab-proxy then strips PMA's canonical prefix
+    // before forwarding; keep that order so a wrong bare request cannot use the prefixed fixture.
+    const override = overrides[u.pathname];
+    const prefix = "/privilege-model-armor-lab";
+    if (u.pathname.startsWith(`${prefix}/`)) u.pathname = u.pathname.slice(prefix.length);
     const go = () => nativeFetch(u, { ...init, headers: { origin: base, ...(init.headers || {}) } });
-    if (overrides[u.pathname]) { const r = overrides[u.pathname](init, u, go); if (r) return Promise.resolve(r); }
+    if (override) { const r = override(init, u, go); if (r) return Promise.resolve(r); }
     return go();
   };
   forgetWorkspace();
