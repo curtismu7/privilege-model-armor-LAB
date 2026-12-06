@@ -75,9 +75,12 @@ export default function App() {
 
   const pickTheme = (next) => { try { if (next === "auto") localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, next); } catch { /* not remembered */ } setTheme(next); };
   const select = (id) => { setPage(id); try { window.history.replaceState(null, "", `#${id}`); } catch { /* ignore */ } };
-  const reset = async () => {
-    const ok = await lab.reset();
-    setResetMsg(ok ? "Reset: the key is back to its default inspector, enforcing and failing closed, the lab clock is at zero, the last run is cleared and the diagram is back in place." : "Reset failed on the server; the view was reloaded.");
+  const reset = async (reason = "reset") => {
+    setResetMsg("");
+    const result = await lab.reset(reason);
+    const success = result.reason === "agent-clear" ? "Demo cleared: this workspace is back to its default key and no run is shown." : "Reset: the key is back to its default inspector, enforcing and failing closed, the lab clock is at zero, the last run is cleared and the diagram is back in place.";
+    const failure = `${result.reason === "agent-clear" ? "Clear demo" : "Reset"} failed: ${result.error} (HTTP ${result.status}). ${result.message} The prompt, response and evidence were kept.`;
+    setResetMsg(result.ok ? success : failure);
   };
 
   // A tab picked in the phone menu closes the menu: TopMenu owns the sheet, so press its own button, which also takes the focus.
@@ -126,7 +129,7 @@ export default function App() {
           help={{ href: "https://github.com/curtismu7/privilege-model-armor-LAB#readme" }}
           version={info?.version ? `v${info.version}` : null}
           onVersion={() => setAboutOpen((v) => !v)}
-          onReset={reset}
+          onReset={() => reset()}
         >
           <div className="sheet__nav" aria-label="Menu sections">
             {tabLinks}
@@ -153,11 +156,11 @@ export default function App() {
             <button type="button" onClick={lab.reload} data-testid="retry">Try again</button>
           </div>
         )}
-        <p className={resetMsg ? "reset-note" : "sr-only"} role="status" aria-live="polite" data-testid="reset-note">{resetMsg}</p>
+        <p className={resetMsg ? "reset-note" : "sr-only"} role={/^(Clear demo|Reset) failed/.test(resetMsg) ? "alert" : "status"} aria-live="polite" data-testid={resetMsg.startsWith("Demo cleared") ? "agent-key-restored" : resetMsg.startsWith("Clear demo failed") ? "agent-clear-error" : "reset-note"}>{resetMsg}</p>
         {!presenter && <div className="page-head"><p className="head__intro" data-testid="head-intro">{page === "inspector" && story?.cast?.castBrand ? `${visible(story.cast.castBrand)} runs ${visible(story.cast.castApp)} through one LLM key. ${PAGE_INTRO.inspector}` : typeof PAGE_INTRO[page] === "function" ? PAGE_INTRO[page](story?.cast) : PAGE_INTRO[page]}</p></div>}
         {presenter && <PresenterSay say={say} heading={null} />}
         <div id={`panel-${page}`}>
-          {lab.error && !story ? null : !story || !info ? <p className="muted" role="status">Loading...</p> : <View key={`${page}-${lab.epoch}`} lab={lab} />}
+          {lab.error && !story ? null : !story || !info ? <p className="muted" role="status">Loading...</p> : <View key={`${page}-${lab.epoch}`} lab={lab} onClear={page === "agent" ? () => reset("agent-clear") : undefined} />}
         </div>
       </main>
       <ModeModal mode={info ? source : null} lines={MODE_LINES} storageKey="pma-mode" />

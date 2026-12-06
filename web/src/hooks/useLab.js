@@ -141,15 +141,20 @@ export default function useLab() {
     } finally { if (ticket === evidenceSeq.current) setBusy(false); }
   }, [refreshObs]);
 
-  const reset = useCallback(async () => {
-    // The next call after a Reset meets a new workspace on purpose: that is not a forgotten one. The used mark is cleared BEFORE the request goes out, so no answer
-    // can arrive and find it set; if the Reset fails the server still has the workspace and the next ordinary answer marks the id used again.
-    markWorkspaceUnused();
+  const reset = useCallback(async (reason = "reset") => {
+    // The next call after a Reset meets a new workspace on purpose: that is not a forgotten one. The used mark is cleared only after
+    // the server confirms the Reset; on a failure the old workspace and every visible piece of evidence remain untouched.
+    setForgotten(false); setBusy(true);
     const r = await postReset();
+    if (!r.ok) {
+      setBusy(false);
+      return { ok: false, reason, status: r.status, error: r.body?.error || "reset_failed", message: r.body?.message || `Reset failed (HTTP ${r.status}).` };
+    }
+    markWorkspaceUnused();
     clearScenarioHash(); // the address may still name a scenario: Reset takes it out, so the page that opens again does not run it again
     setForgotten(false); clearEvidence(); setBusy(false); setEpoch((n) => n + 1);
     await load(vertical ?? undefined);
-    return r.ok;
+    return { ok: true, reason };
   }, [load, vertical, clearEvidence]);
 
   const reload = useCallback(() => load(vertical ?? undefined), [load, vertical]);

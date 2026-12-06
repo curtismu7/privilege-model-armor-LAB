@@ -135,6 +135,17 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
     expect(h.lab.calls.some((c) => c.path === "/api/reset" && c.method === "POST")).toBe(true);
   });
 
+  it("a failed shell Reset is named and keeps the result in view", async () => {
+    const user = await h.mount({ overrides: { "/api/reset": () => jsonResponse(503, { error: "reset_refused", message: "The reset was refused; nothing was cleared." }) } });
+    await user.click(await screen.findByTestId("scenario-injection-blocked-when-enforcing"));
+    await screen.findByTestId("verdict");
+    await user.click(screen.getByTestId("reset"));
+    await waitFor(() => expect(screen.getByTestId("reset-note")).toHaveTextContent(/Reset failed: reset_refused \(HTTP 503\).*nothing was cleared.*were kept/is));
+    expect(screen.getByTestId("reset-note")).toHaveAttribute("role", "alert");
+    expect(screen.getByTestId("verdict")).toBeInTheDocument();
+    expect(screen.queryByTestId("result-empty")).toBeNull();
+  });
+
   it("the version button opens THIS lab's notes (never another lab's release notes): Mock and the two independent Real lanes, the sourced claims, UNVERIFIED, no claim about detection, a Limits link", async () => {
     const user = await h.mount();
     await user.click(screen.getByTestId("version"));

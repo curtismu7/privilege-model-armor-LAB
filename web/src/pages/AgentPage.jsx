@@ -157,7 +157,7 @@ function TurnDetail({ turn, newest, onOpen }) {
   );
 }
 
-export default function AgentPage({ lab }) {
+export default function AgentPage({ lab, onClear }) {
   const [turns, setTurns] = useState([]);
   const [run, setRun] = useState({ hops: [], key: 0 });
   const [selected, setSelected] = useState(null);
@@ -246,7 +246,7 @@ export default function AgentPage({ lab }) {
           scrollKey={last?.id}
           chips={{ label: "Try one", items: SUGGESTIONS.map((s) => ({ id: s.id, text: s.label, onPick: () => ask(s.prompt) })) }}
           picker={{ heading: "All prompts", label: "All prompts", groups: groups.map((g) => ({ ...g, items: g.items.map((it) => ({ ...it, testId: `prompt-${it.id}`, onPick: () => ask(it.text) })) })) }}
-          composer={{ kind: "chat", onSubmit: ask, running: busy || lab.busy, maxLength: 2000, placeholder: "Try: run the injection scenario", history: turns.map((t) => t.you) }} />}
+          composer={{ kind: "chat", onSubmit: ask, running: busy || lab.busy, maxLength: 2000, placeholder: "Try: run the injection scenario", history: turns.map((t) => t.you), actions: <button type="button" onClick={onClear} title="Clear the prompt, responses and evidence; restore only this workspace's key to defaults">Clear demo</button> }} />}
         evidence={<EvidenceColumn
           hops={run.hops} shown={live.shown} started={live.revealed > 0} selected={selected} onSelect={setSelected} onCloseDetail={() => setSelected(null)}
           working={live.playing} JsonView={Json} onReplay={live.replay} saveTurns={saveTurnsOf(turns, run.key)}

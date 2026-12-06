@@ -130,6 +130,73 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(screen.getAllByTestId('agent-action').at(-1)).toHaveTextContent('reset_demo');
   });
 
+  it('Clear demo beside the composer clears the prompt, transcript and evidence and resets only this workspace', async () => {
+    const user = await h.mount({ page: 'agent' });
+    await send(user, 'Run the clean scenario');
+    await screen.findByTestId('agent-open-result');
+    await user.type(screen.getByTestId('composer-input'), 'a draft that must be cleared');
+    const otherWorkspace = 'w-00000000000000aa';
+    await h.lab.json('/api/key');
+    await fetch('/api/key', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-workspace': otherWorkspace }, body: JSON.stringify({ authority: 'advisory', failMode: 'open' }) });
+    const clear = screen.getByRole('button', { name: 'Clear demo', exact: true });
+    expect(clear.closest('.agentcol__dock')).not.toBeNull();
+    await user.click(clear);
+    await screen.findByTestId('agent-key-restored');
+    expect(screen.getByTestId('composer-input')).toHaveValue('');
+    expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
+    expect(screen.getByTestId('starters')).toBeInTheDocument();
+    expect(document.querySelector('.evcol').textContent).toMatch(/nothing run yet/i);
+    expect(screen.getByTestId('agent-key-restored')).toHaveTextContent('Demo cleared: this workspace is back to its default key and no run is shown.');
+    expect((await h.lab.json('/api/key')).authority).toBe('enforcing');
+    expect((await h.lab.json('/api/key')).failMode).toBe('closed');
+    const otherKey = await h.lab.jsonAs(otherWorkspace, '/api/key');
+    expect(otherKey.authority).toBe('advisory');
+    expect(otherKey.failMode).toBe('open');
+    expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(1);
+    expect(h.lab.calls.filter((c) => c.path === '/api/agent')).toHaveLength(1);
+    fireEvent.click(clear);
+    expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(1);
+    expect(screen.queryByTestId('workspace-forgotten')).not.toBeInTheDocument();
+  });
+
+  it('names a Clear demo failure and keeps the request, response and evidence', async () => {
+    const user = await h.mount({ page: 'agent', overrides: { '/api/reset': async () => jsonResponse(503, { error: 'reset_refused', message: 'The reset was refused; nothing was cleared.' }) } });
+    await send(user, 'Run the clean scenario');
+    await screen.findByTestId('agent-open-result');
+    await user.click(screen.getByRole('button', { name: 'Clear demo', exact: true }));
+    await screen.findByTestId('agent-clear-error');
+    expect(text('agent-clear-error')).toMatch(/reset_refused.*HTTP 503/is);
+    expect(screen.getByTestId('turns')).toBeInTheDocument();
+    expect(screen.getByTestId('agent-open-result')).toBeInTheDocument();
+    expect(document.querySelector('.evcol').textContent).not.toMatch(/nothing run yet/i);
+  });
+
+  it('Clear demo waits for the agent, and its reset locks the prompt controls', async () => {
+    let releaseAgent; const agentWaiting = new Promise((resolve) => { releaseAgent = resolve; });
+    let releaseReset; const resetWaiting = new Promise((resolve) => { releaseReset = resolve; });
+    const user = await h.mount({ page: 'agent', overrides: {
+      '/api/agent': async (_init, _url, pass) => { await agentWaiting; return pass(); },
+      '/api/reset': async (_init, _url, pass) => { await resetWaiting; return pass(); },
+    } });
+    await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
+    await user.click(screen.getByTestId('composer-send'));
+    await screen.findByTestId('agent-busy');
+    expect(screen.getByRole('button', { name: 'Clear demo', exact: true })).toBeDisabled();
+    releaseAgent();
+    await screen.findByTestId('agent-open-result');
+    const clear = screen.getByRole('button', { name: 'Clear demo', exact: true });
+    await user.click(clear);
+    expect(clear).toBeDisabled();
+    expect(screen.getByTestId('wtt-select')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Block an injection' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByTestId('composer-send')).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.submit(screen.getByTestId('composer-send').closest('form'));
+    expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(1);
+    releaseReset();
+    await screen.findByTestId('starters');
+    expect(screen.queryByTestId('workspace-forgotten')).not.toBeInTheDocument();
+  });
+
   it('adopts a retained Real inspector failure and opens only that evidence', async () => {
     const runId = 'run-m1-failed-real-probe-g1-1';
     const failure = { lane: 'inspector', source: 'real', status: 503, error: { code: 'gateway_error' }, inspection: { observed: false }, headers: [], findings: [] };

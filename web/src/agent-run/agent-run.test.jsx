@@ -121,7 +121,26 @@ describe("AgentColumn", () => {
       key("ArrowDown"); expect(screen.getByTestId("composer-input")).toHaveValue("two edited");
     });
 
-    test("controlled composer: history and the drop-down go through onChange", () => {
+    test("composer actions sit beside Send, work from the keyboard and wait while the composer is busy", () => {
+      const clear = vi.fn();
+      const actions = <button type="button" onClick={clear}>Clear demo</button>;
+      const { rerender } = render(<AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {}, actions }} />);
+      const button = screen.getByRole("button", { name: "Clear demo" });
+      const form = screen.getByTestId("composer-send").closest("form");
+      expect(button.closest("form")).toBe(form);
+      expect(Array.from(form.querySelectorAll("button")).at(-1)).toBe(button);
+      expect(button).not.toBeDisabled();
+      button.focus();
+      fireEvent.submit(button);
+      fireEvent.click(button);
+      expect(clear).toHaveBeenCalledTimes(1); // native keyboard activation is covered again in Chromium
+      rerender(<AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {}, running: true, actions }} />);
+      expect(screen.getByRole("button", { name: "Clear demo" })).toBeDisabled();
+      rerender(<AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {} }} />);
+      expect(screen.queryByRole("button", { name: "Clear demo" })).not.toBeInTheDocument();
+    });
+
+  test("controlled composer: history and the drop-down go through onChange", () => {
       const change = vi.fn();
       render(<AgentColumn agent={agent} turns={[{ id: 1, you: "old" }]} composer={{ kind: "chat", value: "now", onChange: change, onSubmit() {} }} />);
       key("ArrowUp"); expect(change).toHaveBeenCalledWith("old");
