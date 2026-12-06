@@ -3,9 +3,20 @@ import { workspaceFetch } from "./workspace";
 // Every call returns { ok, status, body } and never throws: a refusal (400, 403, 409) is data with a code and a message, and a body that is not JSON
 // (a proxy's 502 page) becomes { error, message } so the page always has a sentence to show (rule 23).
 const asBody = (r, body) => (body && typeof body === "object" ? body : { error: "bad_response", message: `The lab answered HTTP ${r.status} without a JSON body` });
+const PREFIX = "/privilege-model-armor-lab";
+export function apiUrl(url) {
+  const proxyHosted = window.location.pathname === PREFIX || window.location.pathname.startsWith(`${PREFIX}/`);
+  return proxyHosted && url.startsWith("/api/") ? `${PREFIX}${url}` : url;
+}
 async function call(method, url, payload) {
+  // In the proxy an explicit path ignores another tab's Referer or missing lab cookie.
+  // Direct Docker hosting keeps its native /api routes; no lab prefix is added there.
   let r;
-  try { r = await workspaceFetch(url, { method, ...(payload === undefined ? {} : { body: JSON.stringify(payload) }) }); } catch { return { ok: false, status: 0, body: { error: "unreachable", message: "The lab server did not answer. Is it running?" } }; }
+  try {
+    r = await workspaceFetch(apiUrl(url), { method, ...(payload === undefined ? {} : { body: JSON.stringify(payload) }) });
+  } catch {
+    return { ok: false, status: 0, body: { error: "unreachable", message: "The lab server did not answer. Is it running?" } };
+  }
   let body = null;
   try { body = await r.json(); } catch { /* not JSON */ }
   return { ok: r.ok, status: r.status, body: asBody(r, body) };
