@@ -6,12 +6,12 @@ import { jsonResponse } from "./harness.js";
 import { nav, screen, text, useLabHarness, waitFor, within } from "./util.jsx";
 
 const h = useLabHarness();
-const PAGES = ["Demo agent", "Inspector", "Gemini Live", "Vertex AI", "Diagram", "Stories and talk track", "Limits (UNVERIFIED)"];
+const PAGES = ["Demo agent", "AI Guard", "Gemini Live", "Vertex AI", "Diagram", "Stories and talk track", "Limits (UNVERIFIED)"];
 
 describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
   it("the default Inspector page names the customer in its intro; another pack shows its own brand", async () => {
     const user = await h.mount();
-    expect(text("head-intro")).toMatch(/^AirGuard Airlines runs the passenger chat assistant through one LLM key\. The key holds one external inspector/);
+    expect(text("head-intro")).toMatch(/^AirGuard Airlines runs the passenger chat assistant through one LLM key\. The key holds one AI Guard provider/);
     await user.selectOptions(screen.getByTestId("vertical-select"), "finance");
     await waitFor(() => expect(text("head-intro")).toMatch(/^Fabrikam Bank runs the advisor briefing assistant through one LLM key\./));
     expect(text("head-intro")).not.toContain("AirGuard");
@@ -130,7 +130,7 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
     await user.click(await screen.findByTestId("scenario-injection-blocked-when-enforcing"));
     await screen.findByTestId("verdict");
     await user.click(screen.getByTestId("reset"));
-    await waitFor(() => expect(screen.getByTestId("reset-note")).toHaveTextContent(/Reset: the key is back to its default inspector/));
+    await waitFor(() => expect(screen.getByTestId("reset-note")).toHaveTextContent(/Reset: the key is back to its default AI Guard provider/));
     await screen.findByTestId("result-empty");
     expect(h.lab.calls.some((c) => c.path === "/api/reset" && c.method === "POST")).toBe(true);
   });
@@ -167,8 +167,8 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
     expect(screen.queryByTestId("release-notes")).toBeNull();
     expect(document.body.textContent).not.toMatch(/Token Workbench/);
     expect(dialog).toHaveTextContent(/Privilege Model Armor LAB v/);
-    expect(dialog).toHaveTextContent(/Mock: stub inspectors/);
-    expect(dialog).toHaveTextContent(/Real: only the independently configured inspector and Gemini Live routes are called/);
+    expect(dialog).toHaveTextContent(/Mock: stub AI Guard providers/);
+    expect(dialog).toHaveTextContent(/Real: only the independently configured AI Guard provider and Gemini Live routes are called/);
     expect(dialog).toHaveTextContent(/UNVERIFIED/);
     expect(dialog).toHaveTextContent(/no claim about any vendor's detection quality/);
     expect(dialog).not.toHaveTextContent("null"); // a lane with no refusal reason renders no extra paragraph

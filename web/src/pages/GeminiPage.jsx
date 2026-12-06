@@ -18,7 +18,7 @@ const WOULD = {
   logged: ["warn", "logged, call goes on"],
   passed: ["ok", "passed"],
   unreadable: ["warn", "unreadable"],
-  "not-inspected": ["info", "no inspector"],
+  "not-inspected": ["info", "no AI Guard provider"],
 };
 const linesOf = (text) => text.split("\n").map((l) => l.trim()).filter(Boolean);
 
@@ -38,7 +38,7 @@ export function LiveSession({ live, kicker }) {
             ? visible(refused.message)
             : `The gateway accepted the WebSocket upgrade and ran ${live.metering.turns} turn${live.metering.turns === 1 ? "" : "s"}. It authenticated the virtual key, checked the model, metered and audited every turn.`}
         </p>
-        <p data-testid="live-no-inspection"><Chip state="warn" wrap>no content inspection on this path</Chip> {refused ? "The content of a turn is never looked at on this path, and here no turn was sent at all." : `None of the turns was inspected: the key's inspector did not run (0 inspections).${live.turns.some((t) => t.httpPathWould.verdict === "blocked") ? " At least one turn is text the HTTP path would have blocked, and it was not stopped here." : ""}`}</p>
+        <p data-testid="live-no-inspection"><Chip state="warn" wrap>no content inspection on this path</Chip> {refused ? "The content of a turn is never looked at on this path, and here no turn was sent at all." : `None of the turns was inspected: the key's AI Guard provider did not run (0 inspections).${live.turns.some((t) => t.httpPathWould.verdict === "blocked") ? " At least one turn is text the HTTP path would have blocked, and it was not stopped here." : ""}`}</p>
         <dl className="kv">
           <dt>Virtual key</dt><dd data-testid="live-key">{visible(live.key.id)}, {live.keyState}</dd>
           <dt>Model asked for</dt><dd data-testid="live-model"><code>{visible(live.model)}</code> {live.refusal?.code === "model_not_allowed" ? <Chip state="bad">not on the key's list</Chip> : live.refusal ? <Chip state="info">not reached</Chip> : <Chip state="ok">on the key's list</Chip>}</dd>
@@ -90,12 +90,12 @@ export function LiveSession({ live, kicker }) {
   );
 }
 
-// The ordinary HTTP guard run that a scenario shows next to the Live session, in a few lines (its full detail is on the Inspector page).
+// The ordinary HTTP guard run that a scenario shows next to the Live session, in a few lines (its full detail is on the AI Guard page).
 function HttpStep({ run }) {
   const v = verdictOf(run);
   return (
     <Card tone="neutral" kicker="The ordinary HTTP path" testId="http-step">
-      <p><Chip state={v.state} testId="http-chip">{v.chip}</Chip> {v.code && <code>{visible(v.code)}</code>} <span className="muted">HTTP {run.client.status}. Inspector {visible(run.key.inspector)}, {run.key.authority}. Model called: {run.modelCalled ? "yes" : "no"}. Tokens spent: {run.leftBehind.tokensSpent}.</span></p>
+      <p><Chip state={v.state} testId="http-chip">{v.chip}</Chip> {v.code && <code>{visible(v.code)}</code>} <span className="muted">HTTP {run.client.status}. AI Guard provider {visible(run.key.inspector)}, {run.key.authority}. Model called: {run.modelCalled ? "yes" : "no"}. Tokens spent: {run.leftBehind.tokensSpent}.</span></p>
       <p className="muted">{visible(v.line)}</p>
     </Card>
   );
@@ -150,7 +150,7 @@ function Gemini({ data, lab }) {
     <div className="stack">
       {lab.source === "real" && <RealGeminiSession lab={lab} config={g.real} />}
       <Card tone="lesson" kicker="Gemini Live (WebSocket)" title="Authenticated, model-controlled, metered and audited: and not inspected" testId="gemini-intro">
-        <p>A Gemini Live session is one WebSocket through the gateway instead of one HTTP call. The gateway still knows who is calling (the virtual key), which model they may use, what each turn cost and what happened, turn by turn. What it does not do on this path is look at the content: <Chip state="warn" wrap testId="no-inspection-chip">no content inspection on this path</Chip>. The inspector on the key, which blocks an injection over HTTP, does not run here.</p>
+        <p>A Gemini Live session is one WebSocket through the gateway instead of one HTTP call. The gateway still knows who is calling (the virtual key), which model they may use, what each turn cost and what happened, turn by turn. What it does not do on this path is look at the content: <Chip state="warn" wrap testId="no-inspection-chip">no content inspection on this path</Chip>. The AI Guard provider on the key, which blocks an injection over HTTP, does not run here.</p>
         <p className="muted">{lab.source === "real" ? "Real turns use the independent lane above; this card and every scenario and control below are still the offline learning Mock. A Real response is observed wire evidence, not a product log." : "Mock only: no Google service, no Gemini model and no WebSocket is called. Everything the deck says about this path is Ping's claim and UNVERIFIED on our tenant; every number and status below is this lab's own."}</p>
       </Card>
 

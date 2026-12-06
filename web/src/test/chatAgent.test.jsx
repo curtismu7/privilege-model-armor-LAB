@@ -82,8 +82,8 @@ describe('the inspection explanation and conversational demo driver', () => {
     fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'scenario-clean-prompt-passes' } });
     await waitFor(() => { if (replies() <= before) throw new Error('no reply yet'); });
     expect(agentCalls()).toHaveLength(1);
-    expect(agentCalls()[0].body).toEqual({ message: 'Run the scenario: A clean prompt passes through the inspector' });
-    expect(lastReply()).toMatch(/A clean prompt passes through the inspector/);
+    expect(agentCalls()[0].body).toEqual({ message: 'Run the scenario: A clean prompt passes through the AI Guard provider' });
+    expect(lastReply()).toMatch(/A clean prompt passes through the AI Guard provider/);
     await waitFor(() => expect(document.querySelector('.evcol').textContent).toMatch(/ALLOWED/));
     expect(user).toBeTruthy();
   });
@@ -339,7 +339,7 @@ describe('the inspection explanation and conversational demo driver', () => {
   it('on the page: a scenario that refuses then answers reads Done and ALLOWED; one that only fails reads Stopped, Ready and ERROR, never Refused', async () => {
     const user = await h.mount({ page: 'agent' });
     await screen.findByTestId('prompt-scenario-inspector-unreachable-closed-vs-open');
-    await send(user, 'Run the scenario: Inspector unreachable: fail closed blocks, fail open lets the call through');
+    await send(user, 'Run the scenario: AI Guard provider unreachable: fail closed blocks, fail open lets the call through');
     await waitFor(() => expect(screen.getByTestId('verdict-banner')).toHaveTextContent(/ALLOWED/));
     await waitFor(() => expect(screen.getByTestId('now-line')).toHaveAttribute('data-state', 'done'));
     expect(screen.getByTestId('agent-status')).toHaveTextContent('Done');

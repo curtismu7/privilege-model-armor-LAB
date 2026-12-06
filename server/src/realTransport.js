@@ -76,7 +76,7 @@ export function readLaneSettings(env = {}, { allowLoopback = false } = {}) {
   const how = 'Set it in this lab\'s own .env beside docker-compose.yml, then recreate the container.';
   const inspector = { available: false, reason: null, origin: null, host: null, url: null, model: null, path: null, protocol: INSPECTOR_PROTOCOL, secret: null };
   const gemini = { available: false, reason: null, origin: null, host: null, url: null, model: null, protocol: LIVE_PROTOCOL, secret: null };
-  if (!gatewayRaw && !key) inspector.reason = `Inspector Real needs PMA_LLM_GATEWAY_URL, PMA_LLM_VIRTUAL_KEY, PMA_LLM_MODEL and PMA_LLM_INSPECTOR_PATH. ${how}`;
+  if (!gatewayRaw && !key) inspector.reason = `AI Guard Real needs PMA_LLM_GATEWAY_URL, PMA_LLM_VIRTUAL_KEY, PMA_LLM_MODEL and PMA_LLM_INSPECTOR_PATH. ${how}`;
   else if (!gatewayRaw) inspector.reason = 'PMA_LLM_VIRTUAL_KEY is set but PMA_LLM_GATEWAY_URL is not.';
   else if (!key) inspector.reason = 'PMA_LLM_GATEWAY_URL is set but PMA_LLM_VIRTUAL_KEY is not.';
   else if (!MODEL_NAME.test(model)) inspector.reason = 'PMA_LLM_MODEL must be a model name of letters, digits, dots, colon, slash, underscore or hyphen (at most 100 characters).';
@@ -85,7 +85,7 @@ export function readLaneSettings(env = {}, { allowLoopback = false } = {}) {
     const path = safeWirePath(env.PMA_LLM_INSPECTOR_PATH);
     if (!u.ok) inspector.reason = `PMA_LLM_GATEWAY_URL ${u.reason}.`;
     else if (!path) inspector.reason = `${INSPECTOR_PATH_NAME} is required: an absolute gateway wire path, with no query, fragment or credentials. No private path is defaulted.`;
-    else if (u.loopbackTest && !path) inspector.reason = 'A loopback inspector fake requires an explicit path.';
+    else if (u.loopbackTest && !path) inspector.reason = 'A loopback AI Guard provider fake requires an explicit path.';
     else Object.assign(inspector, { available: true, origin: u.origin, host: u.host, loopbackTest: u.loopbackTest, model, path, url: `${u.origin}${u.pathname}${path}`, secret: key });
   }
   if (!liveRaw && !key) gemini.reason = `Gemini Real needs PMA_GEMINI_WS_URL (a full wss URL with its path), PMA_GEMINI_MODEL and PMA_LLM_VIRTUAL_KEY. ${how}`;
@@ -189,7 +189,7 @@ export function requestInspector({ settings, prompt, loopback = false, lookup, t
   const body = JSON.stringify({ protocol: INSPECTOR_PROTOCOL, model: settings.model, prompt });
   return new Promise((resolve) => {
     const target = new URL(settings.url);
-    if (!sameOrigin(target, settings.origin, { loopback })) return resolve({ error: { code: 'blocked_origin', message: 'Only the configured inspector origin can be reached.' } });
+    if (!sameOrigin(target, settings.origin, { loopback })) return resolve({ error: { code: 'blocked_origin', message: 'Only the configured AI Guard provider origin can be reached.' } });
     const mod = target.protocol === 'http:' ? http : https;
     const signal = AbortSignal.timeout(timeoutMs);
     let settled = false; let answered = false;
@@ -204,16 +204,16 @@ export function requestInspector({ settings, prompt, loopback = false, lookup, t
       const finish = () => {
         const headers = Object.entries(res.headers).filter(([k]) => allowedInspectorHeader(k)).slice(0, 16).map(([name, v]) => ({ name: scrub(name, 100), value: scrub(Array.isArray(v) ? v.join(', ') : v, 300) }));
         const base = { status: res.statusCode, headers };
-        if (size > REAL_LIMITS.maxResponseBytes) { res.destroy(); return done({ ...base, error: { code: 'response_too_large', message: `The inspector response exceeded ${REAL_LIMITS.maxResponseBytes} bytes and was not parsed.` } }); }
-        if (!res.readableEnded) return done({ ...base, error: { code: 'incomplete_response', message: 'The inspector HTTP response closed before its body was complete.' } });
+        if (size > REAL_LIMITS.maxResponseBytes) { res.destroy(); return done({ ...base, error: { code: 'response_too_large', message: `The AI Guard provider response exceeded ${REAL_LIMITS.maxResponseBytes} bytes and was not parsed.` } }); }
+        if (!res.readableEnded) return done({ ...base, error: { code: 'incomplete_response', message: 'The AI Guard provider HTTP response closed before its body was complete.' } });
         let parsed = null; let malformedJson = false;
         try { parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { malformedJson = true; }
         const findings = findingsFrom(parsed, scrub);
-        done({ ...base, response: parsed ? boundedJson(parsed, scrub) : null, findings: findings.findings, findingsSupplied: findings.supplied, findingsError: findings.malformed, verdict: malformedJson ? null : observedVerdict(headers, parsed), ...(malformedJson ? { error: { code: 'malformed_response', message: 'The inspector HTTP response was not valid JSON; no verdict or finding was accepted.' } } : findings.malformed ? { error: { code: 'malformed_findings', message: findings.malformed } } : {}) });
+        done({ ...base, response: parsed ? boundedJson(parsed, scrub) : null, findings: findings.findings, findingsSupplied: findings.supplied, findingsError: findings.malformed, verdict: malformedJson ? null : observedVerdict(headers, parsed), ...(malformedJson ? { error: { code: 'malformed_response', message: 'The AI Guard provider HTTP response was not valid JSON; no verdict or finding was accepted.' } } : findings.malformed ? { error: { code: 'malformed_findings', message: findings.malformed } } : {}) });
       };
-      res.once('end', finish); res.once('close', finish); res.once('error', (e) => done({ status: res.statusCode, headers: [], error: { code: 'incomplete_response', message: `The inspector HTTP response failed (${scrub(e?.code || 'NETWORK', 40)}).` } }));
+      res.once('end', finish); res.once('close', finish); res.once('error', (e) => done({ status: res.statusCode, headers: [], error: { code: 'incomplete_response', message: `The AI Guard provider HTTP response failed (${scrub(e?.code || 'NETWORK', 40)}).` } }));
     });
-    req.on('error', (e) => done({ error: { code: signal.aborted || e.code === 'ABORT_ERR' ? 'timeout' : e.code === 'PMA_PRIVATE_ADDRESS' ? 'private_address' : answered ? 'incomplete_response' : 'unreachable', message: signal.aborted || e.code === 'ABORT_ERR' ? `The gateway did not answer within ${timeoutMs} ms.` : e.code === 'PMA_PRIVATE_ADDRESS' ? 'The gateway name resolved to a private or loopback address.' : answered ? 'The inspector HTTP response closed before its body was complete.' : `The gateway could not be reached (${scrub(e.code || 'NETWORK', 40)}).` } }));
+    req.on('error', (e) => done({ error: { code: signal.aborted || e.code === 'ABORT_ERR' ? 'timeout' : e.code === 'PMA_PRIVATE_ADDRESS' ? 'private_address' : answered ? 'incomplete_response' : 'unreachable', message: signal.aborted || e.code === 'ABORT_ERR' ? `The gateway did not answer within ${timeoutMs} ms.` : e.code === 'PMA_PRIVATE_ADDRESS' ? 'The gateway name resolved to a private or loopback address.' : answered ? 'The AI Guard provider HTTP response closed before its body was complete.' : `The gateway could not be reached (${scrub(e.code || 'NETWORK', 40)}).` } }));
     req.end(body);
 
   });

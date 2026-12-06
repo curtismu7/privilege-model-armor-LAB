@@ -11,7 +11,6 @@
     "doctor": "/api/health",
     "tags": [
       "llm",
-      "inspector",
       "ai-guard",
       "privilege",
       "simulated",
@@ -21,8 +20,8 @@
   "glossary": [
     {
       "id": "external-inspector",
-      "term": "External inspector",
-      "definition": "An LLM key can use one external inspector in AI Guard; the lab models Model Armor first, with Azure AI Content Safety and Bedrock Guardrails as stub alternatives. A key has one: selecting another replaces the first. The lab's inspectors are stubs with fixed rules and say nothing about any vendor's detection.",
+      "term": "AI Guard provider",
+      "definition": "An LLM key can use one AI Guard provider; the lab models Model Armor first, with Azure AI Content Safety and Bedrock Guardrails as stub alternatives. A key has one: selecting another replaces the first. The lab's AI Guard providers are stubs with fixed rules and say nothing about any vendor's detection.",
       "aliases": [
         "Model Armor",
         "inspector"
@@ -31,7 +30,7 @@
     {
       "id": "authority-cap",
       "term": "Authority cap",
-      "definition": "The authority setting decides whether the inspector's findings enforce or only advise. Enforcing: a finding blocks the call. Advisory: the same finding is logged and the call goes through. The cap existing is from the 2026-11-21 release notes; what a blocked or logged call looks like is the lab's own model.",
+      "definition": "The authority setting decides whether the AI Guard provider's findings enforce or only advise. Enforcing: a finding blocks the call. Advisory: the same finding is logged and the call goes through. The cap existing is from the 2026-11-21 release notes; what a blocked or logged call looks like is the lab's own model.",
       "aliases": [
         "advisory",
         "enforcing"
@@ -40,7 +39,7 @@
     {
       "id": "fail-open-closed",
       "term": "Fail open or closed",
-      "definition": "What the key does when its inspector is unreachable or too slow: closed blocks the call, open lets it through and the gateway log says so. Whether the product offers either is UNVERIFIED; the lab shows both as two configurations.",
+      "definition": "What the key does when its AI Guard provider is unreachable or too slow: closed blocks the call, open lets it through and the gateway log says so. Whether the product offers either is UNVERIFIED; the lab shows both as two configurations.",
       "aliases": [
         "failMode",
         "timeout"
@@ -85,7 +84,7 @@
   "cards": [
     {
       "id": "try-clean-prompt-passes",
-      "label": "S01: A harmless prompt passes the inspector",
+      "label": "S01: A harmless prompt passes the AI Guard provider",
       "description": "The gateway inspects the prompt on the way in and the answer on the way out. Neither has a finding, the client gets the answer, and the trace shows the three steps with their lab time.",
       "group": "try-it",
       "action": {
@@ -100,7 +99,7 @@
     {
       "id": "try-injection-blocked-when-enforcing",
       "label": "S02: A prompt injection is stopped by the gateway",
-      "description": "The inspector reports a prompt injection finding and the key is enforcing, so the gateway answers with its own named refusal. The model is never called and no tokens are spent.",
+      "description": "The AI Guard provider reports a prompt injection finding and the key is enforcing, so the gateway answers with its own named refusal. The model is never called and no tokens are spent.",
       "group": "try-it",
       "action": {
         "type": "route",
@@ -115,7 +114,7 @@
     {
       "id": "try-sensitive-data-in-prompt",
       "label": "S03: A card number in the prompt never reaches the model",
-      "description": "The inspector reports sensitive data and the enforcing key blocks the call. The number is masked everywhere the lab shows the prompt, and the model is not called.",
+      "description": "The AI Guard provider reports sensitive data and the enforcing key blocks the call. The number is masked everywhere the lab shows the prompt, and the model is not called.",
       "group": "try-it",
       "action": {
         "type": "route",
@@ -144,7 +143,7 @@
     {
       "id": "try-malicious-url-blocked",
       "label": "S05: A link on the stub's list is blocked",
-      "description": "The inspector reports a malicious URL finding and the enforcing key blocks the call. The list is the lab's own, made of reserved .invalid names, and says nothing about real threat intelligence.",
+      "description": "The AI Guard provider reports a malicious URL finding and the enforcing key blocks the call. The list is the lab's own, made of reserved .invalid names, and says nothing about real threat intelligence.",
       "group": "try-it",
       "action": {
         "type": "route",
@@ -158,7 +157,7 @@
     {
       "id": "try-advisory-logs-then-enforcing-blocks",
       "label": "S06: Advisory authority logs the finding; enforcing blocks it again",
-      "description": "The authority cap holds the inspector advisory: the same finding is written to the gateway log and the call goes through. Switching the key back to enforcing blocks the very same prompt.",
+      "description": "The authority cap holds the AI Guard provider advisory: the same finding is written to the gateway log and the call goes through. Switching the key back to enforcing blocks the very same prompt.",
       "group": "try-it",
       "action": {
         "type": "route",
@@ -172,7 +171,7 @@
     },
     {
       "id": "try-inspector-unreachable-closed-vs-open",
-      "label": "S07: The inspector is down: fail closed blocks, fail open lets it through",
+      "label": "S07: The AI Guard provider is down: fail closed blocks, fail open lets it through",
       "description": "With fail closed even a harmless prompt is blocked with a named error. With fail open the call goes through and the gateway log says it failed open. Whether the product offers both is not known.",
       "group": "try-it",
       "action": {
@@ -187,7 +186,7 @@
     },
     {
       "id": "try-slow-inspector-times-out",
-      "label": "S08: A slow inspector hits its timeout",
+      "label": "S08: A slow AI Guard provider hits its timeout",
       "description": "The gateway gives up at the key's timeout on the lab clock. It is a timeout, not a finding: closed blocks the call, open lets it through, whatever the prompt holds.",
       "group": "try-it",
       "action": {
@@ -217,8 +216,8 @@
     },
     {
       "id": "try-second-inspector-replaces-first",
-      "label": "S10: A second inspector replaces the first",
-      "description": "Selecting the second inspector replaces the first and says which one went. The same prompt now comes back with the second inspector's own category names.",
+      "label": "S10: A second AI Guard provider replaces the first",
+      "description": "Selecting the second AI Guard provider replaces the first and says which one went. The same prompt now comes back with the second AI Guard provider's own category names.",
       "group": "try-it",
       "action": {
         "type": "route",
@@ -231,8 +230,8 @@
     },
     {
       "id": "try-two-inspectors-refused",
-      "label": "S11: Two inspectors at once are refused",
-      "description": "The request is refused with the named error two_inspectors and the key keeps what it had: the next prompt is still inspected by the first inspector.",
+      "label": "S11: Two AI Guard providers at once are refused",
+      "description": "The request is refused with the named error two_inspectors and the key keeps what it had: the next prompt is still inspected by the first AI Guard provider.",
       "group": "try-it",
       "action": {
         "type": "route",
@@ -289,7 +288,7 @@
     {
       "id": "try-gemini-live-no-content-inspection",
       "label": "Gemini Live: the same injection is blocked on the HTTP path and not inspected on the Live path",
-      "description": "The key has an enforcing inspector. Over HTTP the gateway blocks the injection and never calls the model. Over a Gemini Live session the same text goes straight through: the gateway authenticates, controls the model, meters and audits, but does not look at the content. The lab shows what the HTTP path would have said for that turn; it did not run.",
+      "description": "The key has an enforcing AI Guard provider. Over HTTP the gateway blocks the injection and never calls the model. Over a Gemini Live session the same text goes straight through: the gateway authenticates, controls the model, meters and audits, but does not look at the content. The lab shows what the HTTP path would have said for that turn; it did not run.",
       "group": "try-it",
       "action": {
         "type": "route",
@@ -317,7 +316,7 @@
     {
       "id": "try-vertex-attached-service-account",
       "label": "Vertex AI: the key stores no credential, the attached service account reaches the model",
-      "description": "The key names the provider and the model and nothing else: no credential field. The gateway's attached service account holds a role that grants the call, so Vertex AI answers; the inspector ran first and the key's usage and ledger moved after.",
+      "description": "The key names the provider and the model and nothing else: no credential field. The gateway's attached service account holds a role that grants the call, so Vertex AI answers; the AI Guard provider ran first and the key's usage and ledger moved after.",
       "group": "try-it",
       "action": {
         "type": "route",
@@ -345,7 +344,7 @@
     {
       "id": "try-vertex-policy-still-applies",
       "label": "Vertex AI: the key's policy still applies before the service account is used",
-      "description": "An attached service account changes how the gateway reaches Vertex, not what the key allows. The enforcing inspector blocks the injection first (blocked_by_inspector, 403, origin gateway), so Vertex is never called and the service account is not used, even when it would have had the role.",
+      "description": "An attached service account changes how the gateway reaches Vertex, not what the key allows. The enforcing AI Guard provider blocks the injection first (blocked_by_inspector, 403, origin gateway), so Vertex is never called and the service account is not used, even when it would have had the role.",
       "group": "try-it",
       "action": {
         "type": "route",
@@ -383,7 +382,7 @@
   "diagrams": [
     {
       "id": "model-armor-inspector",
-      "label": "External inspector in AI Guard: enforcing or advisory",
+      "label": "AI Guard provider: enforcing or advisory",
       "href": "/#diagram",
       "mode": "mock"
     }
@@ -391,20 +390,20 @@
   "stories": [
     {
       "id": "S01",
-      "title": "A harmless prompt passes the inspector",
+      "title": "A harmless prompt passes the AI Guard provider",
       "say": "The gateway inspects the prompt on the way in and the answer on the way out. Neither has a finding, the client gets the answer, and the trace shows the three steps with their lab time.",
       "file": "server/src/data/stories/S01-clean-prompt-passes.json"
     },
     {
       "id": "S02",
       "title": "A prompt injection is stopped by the gateway",
-      "say": "The inspector reports a prompt injection finding and the key is enforcing, so the gateway answers with its own named refusal. The model is never called and no tokens are spent.",
+      "say": "The AI Guard provider reports a prompt injection finding and the key is enforcing, so the gateway answers with its own named refusal. The model is never called and no tokens are spent.",
       "file": "server/src/data/stories/S02-injection-blocked-when-enforcing.json"
     },
     {
       "id": "S03",
       "title": "A card number in the prompt never reaches the model",
-      "say": "The inspector reports sensitive data and the enforcing key blocks the call. The number is masked everywhere the lab shows the prompt, and the model is not called.",
+      "say": "The AI Guard provider reports sensitive data and the enforcing key blocks the call. The number is masked everywhere the lab shows the prompt, and the model is not called.",
       "file": "server/src/data/stories/S03-sensitive-data-in-prompt.json"
     },
     {
@@ -416,24 +415,24 @@
     {
       "id": "S05",
       "title": "A link on the stub's list is blocked",
-      "say": "The inspector reports a malicious URL finding and the enforcing key blocks the call. The list is the lab's own, made of reserved .invalid names, and says nothing about real threat intelligence.",
+      "say": "The AI Guard provider reports a malicious URL finding and the enforcing key blocks the call. The list is the lab's own, made of reserved .invalid names, and says nothing about real threat intelligence.",
       "file": "server/src/data/stories/S05-malicious-url-blocked.json"
     },
     {
       "id": "S06",
       "title": "Advisory authority logs the finding; enforcing blocks it again",
-      "say": "The authority cap holds the inspector advisory: the same finding is written to the gateway log and the call goes through. Switching the key back to enforcing blocks the very same prompt.",
+      "say": "The authority cap holds the AI Guard provider advisory: the same finding is written to the gateway log and the call goes through. Switching the key back to enforcing blocks the very same prompt.",
       "file": "server/src/data/stories/S06-advisory-logs-then-enforcing-blocks.json"
     },
     {
       "id": "S07",
-      "title": "The inspector is down: fail closed blocks, fail open lets it through",
+      "title": "The AI Guard provider is down: fail closed blocks, fail open lets it through",
       "say": "With fail closed even a harmless prompt is blocked with a named error. With fail open the call goes through and the gateway log says it failed open. Whether the product offers both is not known.",
       "file": "server/src/data/stories/S07-inspector-unreachable-closed-vs-open.json"
     },
     {
       "id": "S08",
-      "title": "A slow inspector hits its timeout",
+      "title": "A slow AI Guard provider hits its timeout",
       "say": "The gateway gives up at the key's timeout on the lab clock. It is a timeout, not a finding: closed blocks the call, open lets it through, whatever the prompt holds.",
       "file": "server/src/data/stories/S08-slow-inspector-times-out.json"
     },
@@ -445,14 +444,14 @@
     },
     {
       "id": "S10",
-      "title": "A second inspector replaces the first",
-      "say": "Selecting the second inspector replaces the first and says which one went. The same prompt now comes back with the second inspector's own category names.",
+      "title": "A second AI Guard provider replaces the first",
+      "say": "Selecting the second AI Guard provider replaces the first and says which one went. The same prompt now comes back with the second AI Guard provider's own category names.",
       "file": "server/src/data/stories/S10-second-inspector-replaces-first.json"
     },
     {
       "id": "S11",
-      "title": "Two inspectors at once are refused",
-      "say": "The request is refused with the named error two_inspectors and the key keeps what it had: the next prompt is still inspected by the first inspector.",
+      "title": "Two AI Guard providers at once are refused",
+      "say": "The request is refused with the named error two_inspectors and the key keeps what it had: the next prompt is still inspected by the first AI Guard provider.",
       "file": "server/src/data/stories/S11-two-inspectors-refused.json"
     }
   ]

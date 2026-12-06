@@ -39,7 +39,7 @@ test('AGENT HOPS: the advisory suggestion draws the request, the reading, each t
     assert.ok(hops.every((h) => h.mock), 'a Mock turn is mock throughout');
     const titles = hops.map((h) => h.title);
     assert.ok(titles.includes('Read your request with the lab\'s fixed rules'));
-    assert.ok(titles.includes('Change the key\'s inspector settings'));
+    assert.ok(titles.includes('Change the key\'s AI Guard provider settings'));
     assert.ok(titles.some((t) => t.startsWith('Run the scenario')));
     assert.ok(titles.includes('Explain Model Armor'));
     // The pair: two calls through the AI Gateway, each answered; the first passes (advisory logs it), the second is refused (enforcing blocks it).
@@ -59,9 +59,9 @@ test('AGENT HOPS: the advisory suggestion draws the request, the reading, each t
     assert.ok(hops.every((h) => h.title.length <= 60), 'titles fit a diagram label');
     const scenario = hops.find((h) => h.title === 'Run the scenario');
     assert.match(scenario.fact, /Authority advisory/);
-    const inspections = hops.filter((h) => h.to === 'Inspector');
+    const inspections = hops.filter((h) => h.to === 'AI Guard');
     assert.ok(inspections.length >= 2 && inspections.every((h) => h.request?.url && Number.isInteger(h.response?.status)));
-    assert.ok(hops.some((h) => h.to === 'Inspector' && h.verdict === 'deny'), 'the enforcing inspection is a deny');
+    assert.ok(hops.some((h) => h.to === 'AI Guard' && h.verdict === 'deny'), 'the enforcing inspection is a deny');
     // Nothing secret leaves in a hop: the bearer values are the lab's labelled mocks.
     assert.doesNotMatch(JSON.stringify(hops), /pma-sentinel|sk-[A-Za-z0-9]{8}/);
   } finally { await lab.close(); }
@@ -155,12 +155,12 @@ test('AGENT HOPS: an inspector that did not answer is never drawn as a green ins
   const lab = await startLab();
   try {
     const r = await lab.send('POST', '/api/agent', { message: 'Run inspector-unreachable-closed-vs-open' });
-    const inspections = r.json.hops.filter((h) => h.to === 'Inspector' && h.verdict !== 'skip');
+    const inspections = r.json.hops.filter((h) => h.to === 'AI Guard' && h.verdict !== 'skip');
     const closed = inspections.find((h) => /failed closed/.test(h.title));
     const open = inspections.find((h) => /failed open/.test(h.title));
     assert.ok(closed && open, inspections.map((h) => h.title).join(' | '));
     assert.equal(closed.verdict, 'deny');
-    assert.match(closed.note, /fail-closed setting, not an inspector finding/);
+    assert.match(closed.note, /fail-closed setting, not an AI Guard provider finding/);
     assert.notEqual(open.verdict, 'ok'); assert.notEqual(open.verdict, 'deny');
     assert.match(open.fact, /no answer.*let the call through/i);
     for (const h of [closed, open]) assert.ok(h.title.length <= 60 && !codeLike(h.title));

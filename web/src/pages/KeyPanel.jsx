@@ -10,7 +10,7 @@ export function keyProblems(draft, bounds) {
   return out;
 }
 
-// The patch for PUT /api/key from the form. A fault state is only sent when the key has an inspector to put it on.
+// The patch for PUT /api/key from the form. A fault state is only sent when the key has an AI Guard provider to put it on.
 export function patchFor(draft) {
   const patch = { inspector: draft.inspector || null, authority: draft.authority, failMode: draft.failMode, timeoutMs: draft.timeoutMs };
   if (draft.inspector) patch.inspectorState = draft.inspectorState;
@@ -27,28 +27,28 @@ const Pick = ({ id, label, options, value, onChange, text, testId }) => (
   </fieldset>
 );
 
-// The key's one external inspector: the choice (a second one REPLACES the first; the form can only pick one), the authority cap, what the key does when the inspector
-// is unavailable, the timeout, and a fault injector for the inspector (a lab control, not a product setting).
+// The key's one AI Guard provider: the choice (a second one REPLACES the first; the form can only pick one), the authority cap, what the key does when the AI Guard provider
+// is unavailable, the timeout, and a fault injector for the AI Guard provider (a lab control, not a product setting).
 export default function KeyPanel({ view, info, draft, setDraft, onSave, saving, saveError, notice, dirty }) {
   const bounds = info.bounds;
   const problems = keyProblems(draft, bounds);
   const set = (patch) => setDraft({ ...draft, ...patch });
   const picked = info.inspectors.find((i) => i.id === draft.inspector);
   return (
-    <section className="card" data-testid="key-panel" aria-label="The key's inspector setting">
+    <section className="card" data-testid="key-panel" aria-label="The key's AI Guard provider setting">
       <p className="kicker">The key</p>
-      <h2 className="card__title">One external inspector, its authority and its failure mode</h2>
-      <p className="muted">A key has one inspector. Choosing another replaces the first. The key holds no credential in this lab.</p>
+      <h2 className="card__title">One AI Guard provider, its authority and its failure mode</h2>
+      <p className="muted">A key has one AI Guard provider. Choosing another replaces the first. The key holds no credential in this lab.</p>
 
       <fieldset className="fieldset keyfield" data-testid="key-inspector">
-        <legend>Inspector</legend>
-        <div className="controls" role="group" aria-label="Inspector">
+        <legend>AI Guard</legend>
+        <div className="controls" role="group" aria-label="AI Guard">
           {info.inspectors.map((i) => <button key={i.id} type="button" aria-pressed={draft.inspector === i.id} onClick={() => set({ inspector: i.id, inspectorState: draft.inspector === i.id ? draft.inspectorState : "healthy" })} data-testid={`key-inspector-${i.id}`}>{visible(i.label)}</button>)}
-          <button type="button" aria-pressed={!draft.inspector} onClick={() => set({ inspector: "" })} data-testid="key-inspector-none">No inspector</button>
+          <button type="button" aria-pressed={!draft.inspector} onClick={() => set({ inspector: "" })} data-testid="key-inspector-none">No AI Guard provider</button>
         </div>
         {picked ? (
           <p className="muted" data-testid="key-categories">Categories the stub can return: {picked.categories.map((c, i) => <span key={c}>{i > 0 ? ", " : ""}<code>{visible(c)}</code></span>)}. <Chip state="warn" wrap>UNVERIFIED</Chip> {visible(picked.unverified)}.</p>
-        ) : <p className="muted">With no inspector the gateway skips inspection: nothing is checked.</p>}
+        ) : <p className="muted">With no AI Guard provider the gateway skips inspection: nothing is checked.</p>}
       </fieldset>
 
       <Pick id="authority" label="Authority" options={info.authorities} value={draft.authority} onChange={(v) => set({ authority: v })} text={AUTHORITY_TEXT} testId="key-authority" />
@@ -60,9 +60,9 @@ export default function KeyPanel({ view, info, draft, setDraft, onSave, saving, 
           onChange={(e) => set({ timeoutMs: e.target.value === "" ? NaN : Number(e.target.value) })} data-testid="key-timeout" aria-invalid={problems.length > 0 || undefined} />
       </label>
 
-      <label>Inspector state (a lab fault injector, not a product setting)
+      <label>AI Guard state (a lab fault injector, not a product setting)
         <select value={draft.inspector ? draft.inspectorState : ""} disabled={!draft.inspector} onChange={(e) => set({ inspectorState: e.target.value })} data-testid="key-state">
-          {draft.inspector ? info.inspectorStates.map((s) => <option key={s} value={s}>{STATE_TEXT[s] || s}</option>) : <option value="">no inspector</option>}
+          {draft.inspector ? info.inspectorStates.map((s) => <option key={s} value={s}>{STATE_TEXT[s] || s}</option>) : <option value="">no AI Guard provider</option>}
         </select>
       </label>
 
@@ -73,7 +73,7 @@ export default function KeyPanel({ view, info, draft, setDraft, onSave, saving, 
       {problems.map((m) => <p key={m} className="field-error" role="alert" data-testid="key-problem">{m}</p>)}
       {notice && <p className="muted" role="status" data-testid="key-notice">{visible(notice)}</p>}
       {saveError && <p className="field-error" role="alert" data-testid="key-save-error">The server refused this key: {visible(saveError)}</p>}
-      <p className="muted" data-testid="key-saved-view">Saved key: {view.inspector ? visible(view.inspectorInfo.label) : "no inspector"}, {view.authority}, fail {view.failMode}, timeout {view.timeoutMs} ms{view.inspector ? `, inspector ${view.inspectorState}` : ""}.</p>
+      <p className="muted" data-testid="key-saved-view">Saved key: {view.inspector ? visible(view.inspectorInfo.label) : "no AI Guard provider"}, {view.authority}, fail {view.failMode}, timeout {view.timeoutMs} ms{view.inspector ? `, AI Guard provider ${view.inspectorState}` : ""}.</p>
     </section>
   );
 }

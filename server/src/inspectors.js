@@ -1,4 +1,4 @@
-// External inspector adapters: STUB inspectors with deterministic rules. They exist so the key / authority / fail-mode behaviour can be taught
+// AI Guard provider adapters: STUB AI Guard providers with deterministic rules. They exist so the key / authority / fail-mode behaviour can be taught
 // offline. They say NOTHING about how Google Cloud Model Armor, Azure AI Content Safety or Amazon Bedrock Guardrails detect anything:
 // detection quality is a property of the real product. Category names are this lab's own labels.
 //   model-armor: the four categories below follow Google's public Model Armor overview, read 2026-11-24 (prompt injection and
@@ -91,7 +91,7 @@ const categoriesOf = (id) => DEFS.find((d) => d.id === id).rules.map((r) => r.ca
 
 export function createInspector(id) {
   const def = DEFS.find((d) => d.id === id);
-  if (!def) throw new RangeError('unknown inspector');
+  if (!def) throw new RangeError('unknown AI Guard provider');
   let state = 'healthy';
   return {
     id,
@@ -101,7 +101,7 @@ export function createInspector(id) {
     unverified: def.unverified,
     getState: () => state,
     setState(next) {
-      if (!INSPECTOR_STATES.includes(next)) throw new RangeError('unknown inspector state');
+      if (!INSPECTOR_STATES.includes(next)) throw new RangeError('unknown AI Guard provider state');
       state = next;
     },
     // Never touches the network. `latencyMs` is lab time the caller advances the clock by (and caps at its timeout).
@@ -128,7 +128,7 @@ export function createInspector(id) {
 const isPlain = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const bad = (why) => { throw malformedFindings(why); };
 
-// Validates what an inspector returned. Returns clean findings ({ category, severity, messages }) or throws the named error.
+// Validates what an AI Guard provider returned. Returns clean findings ({ category, severity, messages }) or throws the named error.
 // Unknown fields are dropped (never passed on), an unknown category is malformed: a pass is never the answer to a shape it cannot read.
 export function readFindings(raw, inspectorId) {
   if (!isPlain(raw)) bad('the answer is not an object');
@@ -137,7 +137,7 @@ export function readFindings(raw, inspectorId) {
   const allowed = categoriesOf(inspectorId);
   return raw.findings.map((f, i) => {
     if (!isPlain(f)) bad(`finding ${i} is not an object`);
-    if (typeof f.category !== 'string' || !allowed.includes(f.category)) bad(`finding ${i} has no category this inspector returns`);
+    if (typeof f.category !== 'string' || !allowed.includes(f.category)) bad(`finding ${i} has no category this AI Guard provider returns`);
     if (!SEVERITIES.includes(f.severity)) bad(`finding ${i} has an unknown severity`);
     if (!Array.isArray(f.messages) || f.messages.length > BOUNDS.maxMessages || !f.messages.every((m) => typeof m === 'string' && m.length <= BOUNDS.maxMessageChars)) bad(`finding ${i} messages are not a short list of strings`);
     return { category: f.category, severity: f.severity, messages: [...f.messages] };

@@ -70,7 +70,7 @@ export default function InspectorPage({ lab }) {
       if (!r.ok) { setSaveError(r.body?.message || `HTTP ${r.status}`); return; }
       const { replaced, ...v } = r.body;
       adopt(v);
-      setNotice(replaced ? `The inspector ${replaced} was replaced: a key has one.` : "Saved.");
+      setNotice(replaced ? `The AI Guard provider ${replaced} was replaced: a key has one.` : "Saved.");
     } finally { setSaving(false); }
   };
 
@@ -97,9 +97,9 @@ export default function InspectorPage({ lab }) {
         {activeScenario ? <p data-testid="scenario-summary">{visible(activeScenario.story)}</p> : <p className="muted">A scenario runs on a fresh key and a fresh clock and never touches the key below.</p>}
       </section>
 
-      {lab.source === "real" && <Card tone={lab.info.realLanes?.inspector.available ? "lesson" : "warn"} kicker="Inspector Real lane" title={lab.info.realLanes?.inspector.available ? "Your run uses the configured gateway route" : "Inspector Real is unavailable"} testId="inspector-real-lane">
+      {lab.source === "real" && <Card tone={lab.info.realLanes?.inspector.available ? "lesson" : "warn"} kicker="AI Guard Real lane" title={lab.info.realLanes?.inspector.available ? "Your run uses the configured gateway route" : "AI Guard Real is unavailable"} testId="inspector-real-lane">
         <p>{visible(lab.info.realLanes?.inspector.reason || `pma-inspector-json/1 to ${lab.info.realLanes?.inspector.via}`)}</p>
-        <p className="muted">Scenarios and this saved key's settings are still the Mock engine. Your own run posts a bounded prompt to the configured inspector route, not the model or the mock inspector.</p>
+        <p className="muted">Scenarios and this saved key's settings are still the Mock engine. Your own run posts a bounded prompt to the configured AI Guard provider route, not the model or the mock AI Guard provider.</p>
       </Card>}
       <div className="cols cols--result">
         <div className="stack">
@@ -121,7 +121,7 @@ export default function InspectorPage({ lab }) {
               </div>
             </div>
             <div className="controls">
-              <button type="button" className="primary" onClick={run} disabled={lab.busy || (lab.source !== "real" && (dirty || keyProblems(draft, lab.info.bounds).length > 0)) || empty || tooLong || (lab.source === "real" && prompt.length > 2000)} data-testid="run">{lab.source === "real" ? "Run Real inspector probe" : "Run on this key"}</button>
+              <button type="button" className="primary" onClick={run} disabled={lab.busy || (lab.source !== "real" && (dirty || keyProblems(draft, lab.info.bounds).length > 0)) || empty || tooLong || (lab.source === "real" && prompt.length > 2000)} data-testid="run">{lab.source === "real" ? "Run Real AI Guard provider probe" : "Run on this key"}</button>
               {dirty && <span className="muted" data-testid="run-hint">Apply the key first: a run uses the saved key.</span>}
               {empty && <span className="muted" data-testid="empty-hint">Type a prompt to run.</span>}
             </div>

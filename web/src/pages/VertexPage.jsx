@@ -19,7 +19,7 @@ const BASIS = "Simulated: the lab's own mock gateway computed every decision, so
 export function vertexVerdict(v) {
   const run = v.run;
   if (run.outcome === "passed") return { state: "ok", chip: "SERVED", line: "The key's policy found nothing, the gateway's attached service account reached Vertex AI and the call was counted against the key." };
-  if (run.outcome === "blocked") return { state: "bad", chip: "BLOCKED BY THE KEY'S POLICY", line: "The key's inspector stopped the call before it left the gateway: Vertex AI was never called and the service account was not used, whatever its role." };
+  if (run.outcome === "blocked") return { state: "bad", chip: "BLOCKED BY THE KEY'S POLICY", line: "The key's AI Guard provider stopped the call before it left the gateway: Vertex AI was never called and the service account was not used, whatever its role." };
   if (run.error?.direction === "model") return { state: "bad", chip: "REFUSED BY VERTEX AI, NOT BY THE KEY", line: visible(run.error.message), code: run.error.code, status: run.error.status, origin: run.error.origin };
   return { state: "bad", chip: "NAMED ERROR", line: visible((run.error || run.refusal)?.message || "The call was stopped."), code: (run.error || run.refusal)?.code, status: (run.error || run.refusal)?.status };
 }
@@ -40,7 +40,7 @@ export function VertexResult({ v, kicker }) {
           <dt>Attached service account</dt><dd data-testid="vertex-sa"><code>{visible(v.credential.serviceAccount)}</code> (a placeholder name)</dd>
           <dt>Role bound to it</dt><dd data-testid="vertex-role">{visible(v.role)}: {v.credential.roleGrantsPermission ? <Chip state="ok">grants {visible(v.credential.permission)}</Chip> : <Chip state="bad">does not grant {visible(v.credential.permission)}</Chip>}</dd>
           <dt>Service account used</dt><dd data-testid="vertex-used">{v.credential.serviceAccountUsed ? "yes: it asked Vertex AI for a short-lived token at call time" : "no: the call never got that far, or Vertex AI refused it"}</dd>
-          <dt>Policy</dt><dd data-testid="vertex-policy">the key's inspector ({visible(v.policy.inspector || "none")}, {v.run.key.authority}) ran first: {v.policy.findings} finding{v.policy.findings === 1 ? "" : "s"}{v.policy.stoppedBeforeVertex ? ", it stopped the call" : ""}</dd>
+          <dt>Policy</dt><dd data-testid="vertex-policy">the key's AI Guard provider ({visible(v.policy.inspector || "none")}, {v.run.key.authority}) ran first: {v.policy.findings} finding{v.policy.findings === 1 ? "" : "s"}{v.policy.stoppedBeforeVertex ? ", it stopped the call" : ""}</dd>
           <dt>Accounting</dt><dd data-testid="vertex-accounting">{v.accounting.tokensSpent} tokens spent, {v.accounting.requestsCounted} request{v.accounting.requestsCounted === 1 ? "" : "s"} counted {v.accounting.counted ? "against the key" : "(a call that did not go through is not counted)"}</dd>
           <dt>Lab time</dt><dd>{run.elapsedMs} ms</dd>
         </dl>

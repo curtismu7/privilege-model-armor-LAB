@@ -23,7 +23,7 @@ export default function RealGeminiSession({ lab, config }) {
   return <div className="stack" data-testid="real-gemini">
     <Card tone={config.available ? "lesson" : "warn"} kicker="Gemini Real lane" title={config.available ? "A genuine WebSocket to the configured gateway" : "Gemini Real is unavailable"} testId="real-gemini-lane">
       <p data-testid="real-gemini-reason">{visible(config.reason || `${config.protocol} to ${config.via}`)}</p>
-      <p className="muted">Mock scenarios and the mock key-state controls below are unchanged. This lane accepts turns only and never substitutes a mock session. Inspector configuration does not imply Live content inspection.</p>
+      <p className="muted">Mock scenarios and the mock key-state controls below are unchanged. This lane accepts turns only and never substitutes a mock session. AI Guard configuration does not imply Live content inspection.</p>
     </Card>
     <div className="controls" role="tablist" aria-label="Real Gemini views">
       <button type="button" role="tab" aria-selected={tab === "session"} onClick={() => setTab("session")} data-testid="real-session-tab">Session</button>

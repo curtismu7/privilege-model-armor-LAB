@@ -19,7 +19,7 @@ import { pageFromHash, shortcutTarget } from "./nav.js";
 // `short` is the label a narrow bar shows; the full name stays the accessible name.
 export const PAGES = [
   { id: "agent", label: "Demo agent", short: "Agent", View: AgentPage },
-  { id: "inspector", label: "Inspector", View: InspectorPage },
+  { id: "inspector", label: "AI Guard", View: InspectorPage },
   { id: "gemini", label: "Gemini Live", short: "Gemini", View: GeminiPage },
   { id: "vertex", label: "Vertex AI", short: "Vertex", View: VertexPage },
   { id: "diagram", label: "Diagram", View: DiagramPage },
@@ -28,20 +28,20 @@ export const PAGES = [
 ];
 // The Real-or-mock modal reports actual mode. Availability is independent per Real lane and scenarios always stay Mock.
 export const MODE_LINES = {
-  mock: "Everything here is simulated: the inspectors are lab stubs, with no Google Cloud Model Armor, Azure AI Content Safety, Amazon Bedrock Guardrails, Gemini Live, Vertex AI, Google Cloud service account, gateway, LLM provider or network call. Only the 2026-11-21 release notes are sourced, and the Gemini Live and Vertex AI pages repeat what Ping's 2026-11-23 deck says, unchecked; everything else is UNVERIFIED, this lab's own model.",
-  real: "REAL: only the independently configured inspector, Gemini and demo-agent routes make outbound calls. Returned HTTP/WebSocket data is observed response evidence, not a product log. Real agent tool calls are validated first. Mock scenarios remain simulated; teaching-key controls remain simulated too. An unconfigured lane stays unavailable, and no content inspection, usage or audit is inferred where the wire supplies none.",
+  mock: "Everything here is simulated: the AI Guard providers are lab stubs, with no Google Cloud Model Armor, Azure AI Content Safety, Amazon Bedrock Guardrails, Gemini Live, Vertex AI, Google Cloud service account, gateway, LLM provider or network call. Only the 2026-11-21 release notes are sourced, and the Gemini Live and Vertex AI pages repeat what Ping's 2026-11-23 deck says, unchecked; everything else is UNVERIFIED, this lab's own model.",
+  real: "REAL: only the independently configured AI Guard provider, Gemini and demo-agent routes make outbound calls. Returned HTTP/WebSocket data is observed response evidence, not a product log. Real agent tool calls are validated first. Mock scenarios remain simulated; teaching-key controls remain simulated too. An unconfigured lane stays unavailable, and no content inspection, usage or audit is inferred where the wire supplies none.",
 };
 // One line per page above the content.
 const PAGE_INTRO = {
-  inspector: "The key holds one external inspector and an authority cap. Model Armor supplies inspection findings; the key’s authority and failure policy determine what the modeled gateway does with them. Run a scenario or your own prompt, then examine the decision, findings, call path and evidence left behind.",
+  inspector: "The key holds one AI Guard provider and an authority cap. Model Armor supplies inspection findings; the key’s authority and failure policy determine what the modeled gateway does with them. Run a scenario or your own prompt, then examine the decision, findings, call path and evidence left behind.",
   agent: (cast) => `${cast?.castBrand && cast?.castApp ? `${visible(cast.castBrand)} runs ${visible(cast.castApp)} through one LLM key with Model Armor on it. ` : ""}Ask the demo agent in your own words or pick a prompt: it can explain Model Armor, change the key, run a scenario or your own prompt. The lab validates and runs every action, and the evidence shows each call. A Real failure never becomes a Mock success.`,
   gemini: "A Gemini Live session over a WebSocket: the gateway authenticates the virtual key, controls the model, meters and audits each turn, and does not inspect the content. Run a scenario or open your own session.",
   vertex: "A key with no stored credential: the gateway's attached service account reaches Vertex AI, and policy and accounting still apply. Run a scenario or make your own call.",
-  diagram: "The flow from the app through AI Guard to the key's inspector, drawn from diagram-studio data. Drag the boxes, Simulate the arrows, Reset puts everything back.",
+  diagram: "The flow from the app through the AI Gateway's AI Guard to the key's provider, drawn from diagram-studio data. Drag the boxes, Simulate the arrows, Reset puts everything back.",
   stories: "Eleven stories as data, told for an invented company. Each one opens the scenario it teaches. The talk track is the script behind them.",
   limits: "Exactly what the release notes say, and what is this lab's own model.",
 };
-// Which talk-track items the presenter sees on each page (ids from the server's talkTrack). The Inspector page shows the story of the scenario in view.
+// Which talk-track items the presenter sees on each page (ids from the server's talkTrack). The AI Guard page shows the story of the scenario in view.
 const PRESENTER_TALK = { agent: ["demo-agent"], gemini: ["gemini-live-path"], vertex: ["vertex-ai-attached-service-account"], diagram: ["what-is-simulated-and-what-is-not"], limits: ["what-is-simulated-and-what-is-not"], stories: ["before-you-start"] };
 const THEME_KEY = "pma.theme";
 const FONT_KEY = "pma.font";
@@ -78,7 +78,7 @@ export default function App() {
   const reset = async (reason = "reset") => {
     if (!lab.busy) setResetMsg("");
     const result = await lab.reset(reason);
-    const success = result.reason === "agent-clear" ? "Demo cleared: this workspace is back to its default key and no run is shown." : "Reset: the key is back to its default inspector, enforcing and failing closed, the lab clock is at zero, the last run is cleared and the diagram is back in place.";
+    const success = result.reason === "agent-clear" ? "Demo cleared: this workspace is back to its default key and no run is shown." : "Reset: the key is back to its default AI Guard provider, enforcing and failing closed, the lab clock is at zero, the last run is cleared and the diagram is back in place.";
     const failure = `${result.reason === "agent-clear" ? "Clear demo" : "Reset"} failed: ${result.error} (HTTP ${result.status}). ${result.message} The prompt, response and evidence were kept.`;
     setResetMsg(result.ok ? success : failure);
   };
@@ -119,7 +119,7 @@ export default function App() {
         <nav className="shell-nav shell-bar__nav" aria-label="Lab sections">{tabLinks}</nav>
         <TopMenu
           // Rule 19: the server decides what a mode switch does (POST /api/mode with exactly { source }); Real is offered only when a Real lane is configured.
-          mode={{ value: source || "", onChange: lab.switchMode, realAvailable: Boolean(info) && !realOff, realHint: realOff ? realWhy : "Real: only the configured inspector, Gemini and demo-agent lanes call out (owner-run); scenarios stay Mock", realHintAlways: true }}
+          mode={{ value: source || "", onChange: lab.switchMode, realAvailable: Boolean(info) && !realOff, realHint: realOff ? realWhy : "Real: only the configured AI Guard provider, Gemini and demo-agent lanes call out (owner-run); scenarios stay Mock", realHintAlways: true }}
           vertical={{ value: vertical, onChange: lab.setVertical, options: verticals }}
           theme={{ value: theme, onChange: pickTheme }}
           fontSize={{ value: fontStep, onChange: setFontStep }}

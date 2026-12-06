@@ -411,6 +411,8 @@ test('MOCK AGENT: every scenario can be asked for in plain words by its title (t
 test('MOCK AGENT: the inspector state can be named as "the inspector" (the All prompts list), and only unreachable or healthy', () => {
   assert.deepEqual(parseMockRequest('Make the inspector unreachable').toolCalls, [{ tool: 'configure_key', arguments: { inspectorState: 'unreachable' } }]);
   assert.deepEqual(parseMockRequest('Make the inspector healthy').toolCalls, [{ tool: 'configure_key', arguments: { inspectorState: 'healthy' } }]);
+  assert.deepEqual(parseMockRequest('Make the AI Guard provider unreachable').toolCalls, [{ tool: 'configure_key', arguments: { inspectorState: 'unreachable' } }]);
+  assert.deepEqual(parseMockRequest('Make AI Guard healthy').toolCalls, [{ tool: 'configure_key', arguments: { inspectorState: 'healthy' } }]);
   assert.deepEqual(parseMockRequest('Make it healthy').toolCalls, [{ tool: 'configure_key', arguments: { inspectorState: 'healthy' } }]);
   assert.throws(() => parseMockRequest('Make the inspector sleepy'), /supported key setting/);
 });
@@ -473,7 +475,7 @@ test('REAL AGENT: a reply the lab writes (the route sent no text) says which par
   ], 'real');
   assert.match(real, /route returned no text/i);
   assert.match(real, /teaching key.*simulated/i);
-  assert.match(real, /Real.*configured inspector route.*HTTP 200/i);
+  assert.match(real, /Real.*configured AI Guard provider route.*HTTP 200/i);
   assert.match(real, /scenario.*simulated/i);
   assert.doesNotMatch(real, /on the right/, 'the evidence is not on the right below 900px');
   const mock = describeActions([{ tool: 'run_prompt', ok: true, outcome: 'response', source: 'mock' }], 'mock');

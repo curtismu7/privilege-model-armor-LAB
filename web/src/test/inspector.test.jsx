@@ -92,7 +92,7 @@ describe("the key panel", () => {
   it("shows the saved key, picks one inspector, and Apply replaces the first inspector and says so", async () => {
     const user = await h.mount();
     await screen.findByTestId("key-panel");
-    expect(text("key-saved-view")).toMatch(/Model Armor \(stub\), enforcing, fail closed, timeout 500 ms, inspector healthy/);
+    expect(text("key-saved-view")).toMatch(/Model Armor \(stub\), enforcing, fail closed, timeout 500 ms, AI Guard provider healthy/);
     expect(text("key-categories")).toMatch(/prompt_injection_jailbreak/);
     expect(text("key-categories")).toMatch(/UNVERIFIED/);
     await user.click(screen.getByTestId("key-inspector-azure-content-safety"));
@@ -123,7 +123,7 @@ describe("the key panel", () => {
     await user.click(screen.getByTestId("key-inspector-none"));
     expect(screen.getByTestId("key-state")).toBeDisabled();
     await user.click(screen.getByTestId("key-save"));
-    await waitFor(() => expect(text("key-saved-view")).toMatch(/no inspector/));
+    await waitFor(() => expect(text("key-saved-view")).toMatch(/no AI Guard provider/));
     expect(h.lab.calls.find((c) => c.method === "PUT").body).toEqual({ inspector: null, authority: "enforcing", failMode: "closed", timeoutMs: 500 });
   });
 

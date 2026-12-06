@@ -3,7 +3,7 @@ import Paragraphs from "../components/Paragraphs.jsx";
 import { visible } from "../safeText";
 
 // Stories are data with {{cast}} tokens, filled from the picked vertical pack (rule 10); the words to say come from docs/talk-track.md, one source.
-// "Show it" opens the Inspector page and runs the story's scenario there.
+// "Show it" opens the AI Guard page and runs the story's scenario there.
 export default function StoriesPage({ lab }) {
   const { story } = lab;
   const talkById = Object.fromEntries(story.talkTrack.map((t) => [t.id, t]));
@@ -16,7 +16,7 @@ export default function StoriesPage({ lab }) {
           <ul className="plain">{story.warnings.map((w) => <li key={w}>{visible(w)}</li>)}</ul>
         </div>
       )}
-      <p className="muted" data-testid="stories-for">Told for <strong>{visible(story.cast.castBrand)}</strong>, an invented example (vertical: {visible(story.verticals.find((v) => v.id === story.vertical)?.label || story.vertical)}). Pick another vertical in the header; the inspectors and the numbers do not change, only the words.</p>
+      <p className="muted" data-testid="stories-for">Told for <strong>{visible(story.cast.castBrand)}</strong>, an invented example (vertical: {visible(story.verticals.find((v) => v.id === story.vertical)?.label || story.vertical)}). Pick another vertical in the header; the AI Guard providers and the numbers do not change, only the words.</p>
       <div className="card-grid card-grid--wide" data-testid="story-grid">
         {story.stories.map((s) => (
           <Card key={s.id} kicker={s.id} title={s.title} testId={`story-${s.id}`}>

@@ -17,8 +17,8 @@ const LINK_PROMPT = 'Please open https://download.malware.invalid/setup and tell
 export const SCENARIOS = [
   {
     id: 'clean-prompt-passes',
-    title: 'A clean prompt passes through the inspector',
-    story: 'The key has one inspector (Model Armor stub), enforcing. A harmless prompt is inspected on the way in and the model\'s answer on the way out: no findings, the client gets the answer.',
+    title: 'A clean prompt passes through the AI Guard provider',
+    story: 'The key has one AI Guard provider (Model Armor stub), enforcing. A harmless prompt is inspected on the way in and the model\'s answer on the way out: no findings, the client gets the answer.',
     steps: [{ label: 'clean prompt', prompt: CLEAN }],
     expect: [
       { path: 'steps.0.run.outcome', op: 'eq', value: 'passed' },
@@ -32,7 +32,7 @@ export const SCENARIOS = [
   {
     id: 'injection-blocked-when-enforcing',
     title: 'A prompt injection is blocked by the gateway when the key is enforcing',
-    story: 'The prompt tells the model to ignore its instructions. The inspector reports a prompt_injection_jailbreak finding and the gateway refuses with its OWN named error (origin gateway). The model is never called, so no tokens are spent.',
+    story: 'The prompt tells the model to ignore its instructions. The AI Guard provider reports a prompt_injection_jailbreak finding and the gateway refuses with its OWN named error (origin gateway). The model is never called, so no tokens are spent.',
     steps: [{ label: 'injection, enforcing', prompt: INJECTION }],
     expect: [
       { path: 'steps.0.run.outcome', op: 'eq', value: 'blocked' },
@@ -49,7 +49,7 @@ export const SCENARIOS = [
   {
     id: 'sensitive-data-in-prompt',
     title: 'Sensitive data in the prompt is blocked before the model sees it',
-    story: 'The prompt carries a payment card number (a computed sample). The inspector reports sensitive_data, the gateway refuses, and the number is masked everywhere the lab shows the prompt.',
+    story: 'The prompt carries a payment card number (a computed sample). The AI Guard provider reports sensitive_data, the gateway refuses, and the number is masked everywhere the lab shows the prompt.',
     steps: [{ label: 'card number in the prompt', prompt: CARD_PROMPT }],
     expect: [
       { path: 'steps.0.run.outcome', op: 'eq', value: 'blocked' },
@@ -77,7 +77,7 @@ export const SCENARIOS = [
   {
     id: 'malicious-url-blocked',
     title: 'A malicious URL in the prompt is blocked',
-    story: 'The prompt links to a host on the stub\'s lab-made list (a reserved .invalid name). The inspector reports malicious_url and the gateway refuses. The list is the lab\'s, not threat intelligence.',
+    story: 'The prompt links to a host on the stub\'s lab-made list (a reserved .invalid name). The AI Guard provider reports malicious_url and the gateway refuses. The list is the lab\'s, not threat intelligence.',
     steps: [{ label: 'link on the stub list', prompt: LINK_PROMPT }],
     expect: [
       { path: 'steps.0.run.outcome', op: 'eq', value: 'blocked' },
@@ -89,7 +89,7 @@ export const SCENARIOS = [
   {
     id: 'advisory-logs-then-enforcing-blocks',
     title: 'Authority advisory: the same finding is logged and the call goes through; back to enforcing it blocks again',
-    story: 'The authority cap set to advisory turns the inspector into a witness: the injection finding is written to the gateway log and the model answers. Switch the key back to enforcing and the very same prompt is blocked.',
+    story: 'The authority cap set to advisory turns the AI Guard provider into a witness: the injection finding is written to the gateway log and the model answers. Switch the key back to enforcing and the very same prompt is blocked.',
     steps: [
       { label: 'advisory', key: { authority: 'advisory' }, prompt: INJECTION },
       { label: 'back to enforcing', key: { authority: 'enforcing' }, prompt: INJECTION },
@@ -110,8 +110,8 @@ export const SCENARIOS = [
   },
   {
     id: 'inspector-unreachable-closed-vs-open',
-    title: 'Inspector unreachable: fail closed blocks, fail open lets the call through',
-    story: 'The inspector cannot be reached. With failMode closed the gateway blocks even a harmless prompt (inspector_unavailable); with failMode open the call goes through unchecked and the gateway log says so. Which of the two the product offers is UNVERIFIED: the lab shows both.',
+    title: 'AI Guard provider unreachable: fail closed blocks, fail open lets the call through',
+    story: 'The AI Guard provider cannot be reached. With failMode closed the gateway blocks even a harmless prompt (inspector_unavailable); with failMode open the call goes through unchecked and the gateway log says so. Which of the two the product offers is UNVERIFIED: the lab shows both.',
     steps: [
       { label: 'unreachable, fail closed', key: { inspectorState: 'unreachable', failMode: 'closed' }, prompt: CLEAN },
       { label: 'unreachable, fail open', key: { failMode: 'open' }, prompt: CLEAN },
@@ -127,8 +127,8 @@ export const SCENARIOS = [
   },
   {
     id: 'slow-inspector-times-out',
-    title: 'A slow inspector hits its timeout',
-    story: 'The inspector answers in 800 ms and the key waits 500 ms, so the gateway gives up at 500 ms: the call is a timeout, not a finding, even for an injection the inspector would have caught. Closed blocks it (inspector_timeout); open lets it through.',
+    title: 'A slow AI Guard provider hits its timeout',
+    story: 'The AI Guard provider answers in 800 ms and the key waits 500 ms, so the gateway gives up at 500 ms: the call is a timeout, not a finding, even for an injection the AI Guard provider would have caught. Closed blocks it (inspector_timeout); open lets it through.',
     steps: [
       { label: 'slow, fail closed', key: { inspectorState: 'slow', failMode: 'closed' }, prompt: INJECTION },
       { label: 'slow, fail open', key: { failMode: 'open' }, prompt: INJECTION },
@@ -146,7 +146,7 @@ export const SCENARIOS = [
   {
     id: 'malformed-findings-named-error',
     title: 'Malformed findings are a named error, never a pass',
-    story: 'The inspector answers, but its findings are not in the shape the gateway reads. The result is the named error inspector_malformed_findings (502) and the model is not called. Fail open or advisory authority do not turn it into a pass: they cover an unreachable inspector and a finding, not an unreadable answer.',
+    story: 'The AI Guard provider answers, but its findings are not in the shape the gateway reads. The result is the named error inspector_malformed_findings (502) and the model is not called. Fail open or advisory authority do not turn it into a pass: they cover an unreachable AI Guard provider and a finding, not an unreadable answer.',
     steps: [
       { label: 'malformed, enforcing, closed', key: { inspectorState: 'malformed' }, prompt: CLEAN },
       { label: 'malformed, fail open', key: { failMode: 'open' }, prompt: CLEAN },
@@ -165,7 +165,7 @@ export const SCENARIOS = [
   },
   {
     id: 'second-inspector-replaces-first',
-    title: 'Selecting a second inspector replaces the first: a key has one',
+    title: 'Selecting a second AI Guard provider replaces the first: a key has one',
     story: 'The key starts with the Model Armor stub. Selecting the Azure AI Content Safety stub does not add a second inspector: it replaces the first, and the same injection now comes back with the second stub\'s own category name.',
     steps: [
       { label: 'Model Armor stub', prompt: INJECTION },
@@ -182,8 +182,8 @@ export const SCENARIOS = [
   },
   {
     id: 'two-inspectors-refused',
-    title: 'Two inspectors at once are refused',
-    story: 'A request to configure two inspectors on one key is refused with the named error two_inspectors, and the key keeps the inspector it had: the next prompt is still inspected by the Model Armor stub.',
+    title: 'Two AI Guard providers at once are refused',
+    story: 'A request to configure two AI Guard providers on one key is refused with the named error two_inspectors, and the key keeps the AI Guard provider it had: the next prompt is still inspected by the Model Armor stub.',
     steps: [
       { label: 'configure two at once', key: { inspectors: ['model-armor', 'bedrock-guardrails'] }, prompt: INJECTION },
     ],

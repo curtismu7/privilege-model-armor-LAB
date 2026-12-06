@@ -7,7 +7,7 @@ const say = (r, what) => r.body?.message || `${what} failed (HTTP ${r.status})`;
 
 /**
  * The lab's one data hook. It holds the info (source, realAvailable, the banner), the story and talk track for the picked vertical, and the last run
- * (so a visitor can leave the Inspector page and come back to it) with the record the run left behind. The vertical starts as null: the first load sends
+ * (so a visitor can leave the AI Guard page and come back to it) with the record the run left behind. The vertical starts as null: the first load sends
  * NO vertical, so the server answers with the configured customer vertical and cast (a default here would turn "none" into "retail" and hide them). `switchMode` is the rule 19 toggle: POST
  * /api/mode with exactly { source }, then every piece of data is loaded again. `epoch` goes up on a switch, a Reset or a new vertical so a page starts over.
  */

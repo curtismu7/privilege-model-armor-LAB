@@ -1,5 +1,5 @@
 // The Express API. Everything under /api/, plus the built web page (web/dist) when it exists: the API and its tests need no build.
-// One in-memory lab state per WORKSPACE (rule 13, header X-Workspace, default "default"): a lab (clock, model stub, the key and its inspector, the run log),
+// One in-memory lab state per WORKSPACE (rule 13, header X-Workspace, default "default"): a lab (clock, model stub, the key and its AI Guard provider, the run log),
 // the last run for the what-this-run-left-behind panel and a short run list. Scenarios run on their own fresh lab and never touch the key.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -164,7 +164,7 @@ export function createApp({
       // Provider proposals are validated wholly, before tools or workspace allocation, including the Real prompt bound and known scenarios.
       language = { ran: true, ok: false, assistantText: null };
       const proposal = source === 'real'
-        ? await gateway.agent(message, { availableTools: ['explain', 'run_scenario', 'configure_key', 'run_prompt', 'reset_demo'], scenarios: SCENARIOS.map((s) => ({ id: s.id, title: s.title })), inspectors: describeInspectors().map((i) => i.id), note: 'Use tools to operate the lab. The lab validates every action. Scenarios and teaching-key controls remain simulated; a run_prompt is Real only if the independent inspector lane answers.' })
+        ? await gateway.agent(message, { availableTools: ['explain', 'run_scenario', 'configure_key', 'run_prompt', 'reset_demo'], scenarios: SCENARIOS.map((s) => ({ id: s.id, title: s.title })), inspectors: describeInspectors().map((i) => i.id), note: 'Use tools to operate the lab. The lab validates every action. Scenarios and teaching-key controls remain simulated; a run_prompt is Real only if the independent AI Guard provider lane answers.' })
         : validateToolCalls(parseMockRequest(message), (s) => s, 'mock');
       language = { ran: true, ok: true, assistantText: proposal.assistantText ?? null };
       if (gateway.mode.revision() !== revision) throw new LabError('mode_changed', 'The mode changed while the agent prepared its response. No actions were executed.', 409);
@@ -192,8 +192,8 @@ export function createApp({
           let out; let trace;
           if (source === 'real') {
             if (!gateway.status().inspector.available) throw new LabError('inspector_not_active', gateway.status().inspector.reason, 409);
-            // Match /api/run: a busy inspector means no route request, no recorded run and no replacement of last evidence.
-            if (gateway.status().inspector.busy) throw new LabError('busy', 'Another inspector request is still running.', 429);
+            // Match /api/run: a busy AI Guard provider means no route request, no recorded run and no replacement of last evidence.
+            if (gateway.status().inspector.busy) throw new LabError('busy', 'Another AI Guard provider request is still running.', 429);
             out = await gateway.inspect(args.prompt);
             if (gateway.mode.revision() !== revision) throw new LabError('mode_changed', 'The mode changed while this Real probe ran. Its result was not recorded in the other mode.', 409);
             original();
@@ -303,7 +303,7 @@ export function createApp({
       if (gateway.mode.get() === 'real') {
         const prompt = validateRealPrompt(req.body);
         if (!gateway.status().inspector.available) return res.status(409).json({ error: 'inspector_not_active', message: gateway.status().inspector.reason });
-        if (gateway.status().inspector.busy) return res.status(429).json({ error: 'busy', message: 'Another inspector request is still running.' });
+        if (gateway.status().inspector.busy) return res.status(429).json({ error: 'busy', message: 'Another AI Guard provider request is still running.' });
         const revision = gateway.mode.revision(); const ws = wsOf(req, res);
         const result = await gateway.inspect(prompt);
         if (gateway.mode.get() !== 'real' || gateway.mode.revision() !== revision) return res.status(409).json({ error: 'mode_changed', message: 'The mode changed while this Real probe ran. Its result was not added to the other mode\'s run history.' });

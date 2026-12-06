@@ -7,7 +7,7 @@ export default function RealInspectorResult({ result, obs }) {
   const blocked = result.inspection?.outcome === "refused";
   const allowed = result.inspection?.outcome === "allowed";
   return <div className="stack" data-testid="real-inspector-result">
-    <Card tone={result.error || blocked ? "warn" : allowed ? "ok" : "neutral"} kicker="Real inspector gateway response" title="What the configured route returned" testId="real-inspector-verdict">
+    <Card tone={result.error || blocked ? "warn" : allowed ? "ok" : "neutral"} kicker="Real AI Guard provider gateway response" title="What the configured route returned" testId="real-inspector-verdict">
       <p><Chip state={result.error || blocked ? "bad" : allowed ? "ok" : "info"} testId="real-inspector-chip">{result.error ? "REQUEST FAILED" : blocked ? "BLOCK OBSERVED" : allowed ? "ALLOW OBSERVED" : "NO SUPPORTED VERDICT"}</Chip> <strong data-testid="real-inspector-status">{result.status === null ? "No HTTP response" : `HTTP ${result.status}`}</strong></p>
       <p data-testid="real-inspector-error">{result.error ? visible(result.error.message) : visible(result.inspection.statement || `The route supplied ${result.inspection.value}; this is a returned verdict, not a product log.`)}</p>
       <dl className="kv"><dt>Wire protocol</dt><dd><code>{visible(result.protocol)}</code></dd><dt>Model</dt><dd>{visible(result.model)}</dd><dt>Latency</dt><dd>{result.latencyMs} ms</dd><dt>Product log read</dt><dd>not read</dd></dl>

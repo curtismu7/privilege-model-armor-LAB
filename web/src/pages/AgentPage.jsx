@@ -2,7 +2,7 @@
 // One handler for typed and picked text: Send, a Try one chip and an All prompts pick all call ask(text), which posts it to the lab's agent.
 // The server reads it (Mock: fixed rules; Real: the configured agent route) and runs only validated tools. Text it cannot act on comes back as a
 // question from the agent: nothing ran, so the evidence column keeps the last run. The reply and every hop come from that one request (agentHops.js).
-// What #14's answer card showed (sources, the named error, observed Real HTTP evidence, every action, Open in Inspector) sits under the evidence, for
+// What #14's answer card showed (sources, the named error, observed Real HTTP evidence, every action, Open in AI Guard) sits under the evidence, for
 // the newest answer: a turn's `extra` is the kit's approval slot, which this lab never uses.
 import { useEffect, useMemo, useRef, useState } from "react";
 import AgentColumn from "../agent-run/AgentColumn.jsx";
@@ -41,8 +41,8 @@ export function promptGroups(scenarios = []) {
       { id: "key-enforcing", text: "Make Model Armor enforcing" },
       { id: "key-open", text: "Set fail open" },
       { id: "key-closed", text: "Set fail closed" },
-      { id: "key-unreachable", text: "Make the inspector unreachable" },
-      { id: "key-healthy", text: "Make the inspector healthy" },
+      { id: "key-unreachable", text: "Make the AI Guard provider unreachable" },
+      { id: "key-healthy", text: "Make the AI Guard provider healthy" },
     ] },
     { label: "Your own prompt", items: [
       { id: "prompt-clean", text: "Run this prompt: Summarise our refund policy in two sentences." },
@@ -127,7 +127,7 @@ export function saveTurnsOf(turns, runKey) {
 // this lab has neither, so it does not offer them.
 const VIEWS = ["sequence", "reel", "flow"];
 const CAST = [{ id: "page", label: "This page" }, { id: "agent", label: "Demo agent" }, { id: "lab", label: "Lab server (holds the key)" },
-  { id: "privilege", label: "AI Gateway" }, { id: "Inspector", label: "Inspector" }, { id: "Model", label: "Model" }];
+  { id: "privilege", label: "AI Gateway" }, { id: "AI Guard", label: "AI Guard" }, { id: "Model", label: "Model" }];
 
 function Action({ action }) {
   const detail = action.tool === "configure_key" ? `${action.key?.inspector} · ${action.key?.authority} · fail ${action.key?.failMode} · timeout ${action.key?.timeoutMs} ms`
@@ -139,7 +139,7 @@ function Action({ action }) {
 }
 
 // What #14's answer card showed, kept under the reply: the language and evidence sources, the named error, the observed Real HTTP evidence,
-// every action the server performed, and (on the newest turn) the way to the same run in the Inspector.
+// every action the server performed, and (on the newest turn) the way to the same run in the AI Guard.
 function TurnDetail({ turn, newest, onOpen }) {
   const a = turn.answer;
   return (
@@ -152,7 +152,7 @@ function TurnDetail({ turn, newest, onOpen }) {
       {!turn.ok && <p className="notice" data-tone="error" role="alert" data-testid="agent-error"><code>{visible(a.error)}</code> {visible(a.message)}</p>}
       {a.observed && <details className="agent-observed"><summary>Observed Real HTTP evidence (bounded and masked)</summary><p>HTTP status: {visible(a.observed.status)} · received body bytes: {visible(a.observed.bytes)}</p><pre>{visible(a.observed.text)}</pre></details>}
       {a.actions?.length > 0 && <div className="agent-evidence"><h3>What the demo actually did</h3><ol>{a.actions.map((x, n) => <Action action={x} key={`${n}-${x.tool}`} />)}</ol></div>}
-      {newest && a.runId && <button type="button" onClick={onOpen} data-testid="agent-open-result">Open run {visible(a.runId)} in Inspector</button>}
+      {newest && a.runId && <button type="button" onClick={onOpen} data-testid="agent-open-result">Open run {visible(a.runId)} in AI Guard</button>}
     </div>
   );
 }
@@ -195,7 +195,7 @@ export default function AgentPage({ lab, onClear }) {
         const key = hops.length ? ++runKeyRef.current : null;
         if (key) { setRun({ hops, key }); setSelected(null); }
         setTurns((t) => t.map((x) => (x.id === id ? { id, you: text, answer, ok: r.ok, question, hops, key } : x)));
-        // The same store and evidence components as an Inspector run. No duplicate or chat-only evidence.
+        // The same store and evidence components as an AI Guard run. No duplicate or chat-only evidence.
         if (r.body?.runId) await lab.adoptAgentResult(r.body, ticket);
         // Only an action the server performed makes the next workspace deliberately fresh. This preserves the reset report
         // for typed and provider-proposed (including compound) resets without excusing a fresh answer on a failed request.
@@ -258,7 +258,7 @@ export default function AgentPage({ lab, onClear }) {
           agent={{ initials: "DA", name: "Demo agent", actingFor: brand ? `${visible(cast.castApp || "the LLM key")} · ${brand}` : "this lab" }}
           now={labNow(live, decision, shownTurn, run.hops)}
           status={status}
-          starter={{ title: brand ? `Ask me about Model Armor on ${brand}'s LLM key` : "Ask me about Model Armor on the LLM key", blurb: "Type what you want in your own words, or pick a prompt below. I can explain Model Armor, change the key's inspector, authority, failure mode or timeout, run any of the eleven scenarios or your own prompt, and reset this workspace. The lab validates and runs each step; the evidence shows every call." }}
+          starter={{ title: brand ? `Ask me about Model Armor on ${brand}'s LLM key` : "Ask me about Model Armor on the LLM key", blurb: "Type what you want in your own words, or pick a prompt below. I can explain Model Armor, change the key's AI Guard provider, authority, failure mode or timeout, run any of the eleven scenarios or your own prompt, and reset this workspace. The lab validates and runs each step; the evidence shows every call." }}
           turns={turnsForColumn}
           scrollKey={last?.id}
           chips={{ label: "Try one", items: SUGGESTIONS.map((s) => ({ id: s.id, text: s.label, onPick: () => ask(s.prompt) })) }}
