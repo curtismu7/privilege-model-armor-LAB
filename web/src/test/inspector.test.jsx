@@ -123,7 +123,7 @@ describe("the key panel", () => {
     await user.click(screen.getByTestId("key-inspector-none"));
     expect(screen.getByTestId("key-state")).toBeDisabled();
     await user.click(screen.getByTestId("key-save"));
-    await waitFor(() => expect(text("key-saved-view")).toMatch(/no inspector/));
+    await waitFor(() => expect(text("key-saved-view")).toMatch(/no AI Guard provider/));
     expect(h.lab.calls.find((c) => c.method === "PUT").body).toEqual({ inspector: null, authority: "enforcing", failMode: "closed", timeoutMs: 500 });
   });
 

@@ -3,7 +3,7 @@ export const HOP_RESULT = {
   clear: "clear: no finding",
   blocked: "blocked by the gateway",
   logged: "finding logged, call goes on",
-  "failed-open": "inspector unavailable, failed open",
+  "failed-open": "AI Guard provider unavailable, failed open",
   error: "named error",
   skipped: "skipped: no AI Guard provider",
   ok: "answered",

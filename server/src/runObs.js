@@ -114,7 +114,7 @@ export function eventsForReal(result, { baseMs }) {
   const at = new Date(baseMs).toISOString();
   const inspector = result.lane === 'inspector';
   return [
-    { at, layer: 'agent', outcome: 'info', message: `The lab sent its ${inspector ? 'inspector HTTP request' : 'Gemini Live WebSocket request'} through the owner-configured gateway route.` },
+    { at, layer: 'agent', outcome: 'info', message: `The lab sent its ${inspector ? 'AI Guard provider HTTP request' : 'Gemini Live WebSocket request'} through the owner-configured gateway route.` },
     { at, layer: 'privilege', outcome: result.error ? 'info' : (result.inspection?.outcome || 'info'), message: result.error ? `The configured route returned an error: ${result.error.code}.` : inspector ? `The configured route answered HTTP ${result.status}; ${result.inspection?.observed ? `it supplied ${result.inspection.value}` : 'no supported verdict was supplied'}.` : `The WebSocket session observed ${result.completedTurns || 0} completed turns and ${result.events?.length || 0} events.`, detail: inspector ? { status: result.status, findings: result.findings?.length || 0 } : { protocol: result.protocol, turns: result.completedTurns || 0 } },
     { at, layer: 'resource', outcome: 'info', message: inspector ? 'The lab did not call a model provider on this AI Guard provider probe route.' : `${result.responseText ? 'Response text was returned on the wire.' : 'No model response text was observed on this connection.'} No product audit log was read.` },
   ];

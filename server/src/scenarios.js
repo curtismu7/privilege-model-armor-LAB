@@ -110,7 +110,7 @@ export const SCENARIOS = [
   },
   {
     id: 'inspector-unreachable-closed-vs-open',
-    title: 'Inspector unreachable: fail closed blocks, fail open lets the call through',
+    title: 'AI Guard provider unreachable: fail closed blocks, fail open lets the call through',
     story: 'The AI Guard provider cannot be reached. With failMode closed the gateway blocks even a harmless prompt (inspector_unavailable); with failMode open the call goes through unchecked and the gateway log says so. Which of the two the product offers is UNVERIFIED: the lab shows both.',
     steps: [
       { label: 'unreachable, fail closed', key: { inspectorState: 'unreachable', failMode: 'closed' }, prompt: CLEAN },

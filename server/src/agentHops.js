@@ -28,7 +28,7 @@ function callShape(h) {
 }
 const toolText = (tool, args) => `Tool call inside the lab server (no HTTP): ${tool} ${JSON.stringify(args ?? {})}`;
 
-// Actor ids: page, agent, lab, privilege (the AI Gateway) and llm (the agent's own model, Real only) are the shared lanes; 'Inspector' and
+// Actor ids: page, agent, lab, privilege (the AI Gateway) and llm (the agent's own model, Real only) are the shared lanes; 'AI Guard' and
 // 'Model' (the model behind the gateway) are this lab's own, drawn as neutral lanes under that label.
 // The hops of one guard-path run: the app (the lab server, which holds the key) sends the prompt through the AI Gateway, the gateway calls the AI Guard provider
 // and the model, then answers the app. The answer names the call it answers (answers: n).
@@ -39,9 +39,9 @@ function runHops(push, run, later) {
   const calls = run.hops.filter((h) => h.result !== 'skipped');
   calls.forEach((h, i) => {
     const t = ex[i + 1].trace;
-    push({ kind: CALL_KIND[h.hop] || 'gateway-step', from: 'privilege', to: h.hop === 'model' ? 'Model' : 'Inspector', source: 'mock', request: t.request, response: { status: t.response.status, headers: t.response.headers, body: t.response.body }, narrative: h.detail, ...callShape(h) });
+    push({ kind: CALL_KIND[h.hop] || 'gateway-step', from: 'privilege', to: h.hop === 'model' ? 'Model' : 'AI Guard', source: 'mock', request: t.request, response: { status: t.response.status, headers: t.response.headers, body: t.response.body }, narrative: h.detail, ...callShape(h) });
   });
-  for (const h of run.hops.filter((x) => x.result === 'skipped')) later.push({ kind: CALL_KIND[h.hop] || 'gateway-step', title: CALL_TITLE[h.hop] || 'A gateway step', from: 'privilege', to: h.hop === 'model' ? 'Model' : 'Inspector', verdict: 'skip', source: 'mock', request: null, response: null, fact: 'not in this path', note: h.detail });
+  for (const h of run.hops.filter((x) => x.result === 'skipped')) later.push({ kind: CALL_KIND[h.hop] || 'gateway-step', title: CALL_TITLE[h.hop] || 'A gateway step', from: 'privilege', to: h.hop === 'model' ? 'Model' : 'AI Guard', verdict: 'skip', source: 'mock', request: null, response: null, fact: 'not in this path', note: h.detail });
   const status = ex[0].trace.response.status;
   push({ kind: 'gateway-answer', title: status === 200 ? 'The AI Gateway answers' : 'The AI Gateway refuses the call', from: 'privilege', to: 'lab', verdict: status === 200 ? 'ok' : status >= 500 ? 'error' : 'deny', source: 'mock', answers: send.n, response: { status, headers: ex[0].trace.response.headers, body: ex[0].trace.response.body }, fact: `HTTP ${status}` });
 }
@@ -53,7 +53,7 @@ function realInspectionHop(push, run) {
   const verdict = run.error ? 'error' : outcome === 'refused' ? 'deny' : outcome === 'allowed' ? 'ok' : 'error';
   push({
     kind: 'real-inspection', title: 'Send your prompt to the configured AI Guard provider route', from: 'lab', to: 'privilege', verdict, source: 'real',
-    request: { text: `No recorded request line: the lab does not keep a copy of the Real request it sent (${run.protocol || 'inspector route'}).` },
+    request: { text: `No recorded request line: the lab does not keep a copy of the Real request it sent (${run.protocol || 'AI Guard provider route'}).` },
     response: { status, body: { findings: run.findings || [], inspection: run.inspection || null, ...(run.error ? { error: run.error } : {}) } },
     fact: run.error ? `${run.error.code}` : run.inspection?.observed ? 'observed response' : 'no verdict observed: unknown, not a pass',
   });

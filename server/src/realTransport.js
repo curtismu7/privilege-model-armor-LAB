@@ -76,7 +76,7 @@ export function readLaneSettings(env = {}, { allowLoopback = false } = {}) {
   const how = 'Set it in this lab\'s own .env beside docker-compose.yml, then recreate the container.';
   const inspector = { available: false, reason: null, origin: null, host: null, url: null, model: null, path: null, protocol: INSPECTOR_PROTOCOL, secret: null };
   const gemini = { available: false, reason: null, origin: null, host: null, url: null, model: null, protocol: LIVE_PROTOCOL, secret: null };
-  if (!gatewayRaw && !key) inspector.reason = `Inspector Real needs PMA_LLM_GATEWAY_URL, PMA_LLM_VIRTUAL_KEY, PMA_LLM_MODEL and PMA_LLM_INSPECTOR_PATH. ${how}`;
+  if (!gatewayRaw && !key) inspector.reason = `AI Guard Real needs PMA_LLM_GATEWAY_URL, PMA_LLM_VIRTUAL_KEY, PMA_LLM_MODEL and PMA_LLM_INSPECTOR_PATH. ${how}`;
   else if (!gatewayRaw) inspector.reason = 'PMA_LLM_VIRTUAL_KEY is set but PMA_LLM_GATEWAY_URL is not.';
   else if (!key) inspector.reason = 'PMA_LLM_GATEWAY_URL is set but PMA_LLM_VIRTUAL_KEY is not.';
   else if (!MODEL_NAME.test(model)) inspector.reason = 'PMA_LLM_MODEL must be a model name of letters, digits, dots, colon, slash, underscore or hyphen (at most 100 characters).';
