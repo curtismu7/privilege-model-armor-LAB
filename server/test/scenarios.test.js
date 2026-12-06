@@ -66,6 +66,6 @@ test('advisory scenario: the same prompt, the same finding, a different decision
 
 test('two-inspectors scenario: the refusal leaves the key as it was', () => {
   const [s] = runScenario('two-inspectors-refused').steps;
-  assert.match(s.key.message, /at most one external inspector/);
+  assert.match(s.key.message, /at most one AI Guard provider/);
   assert.equal(s.run.key.inspector, 'model-armor');
 });

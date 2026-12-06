@@ -52,7 +52,7 @@ test('the talk track says what is sourced and never overclaims', () => {
   const text = loadTalkTrack().map((t) => t.say).join('\n');
   assert.match(text, /2026-11-21 release notes/);
   assert.match(text, /UNVERIFIED/);
-  assert.match(text, /stub rules say nothing about how any real inspector detects/);
+  assert.match(text, /stub rules say nothing about how any real AI Guard provider detects/);
   assert.match(text, /fail open or fail closed/);
 });
 

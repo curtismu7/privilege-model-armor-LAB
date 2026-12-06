@@ -73,7 +73,7 @@ export default function KeyPanel({ view, info, draft, setDraft, onSave, saving, 
       {problems.map((m) => <p key={m} className="field-error" role="alert" data-testid="key-problem">{m}</p>)}
       {notice && <p className="muted" role="status" data-testid="key-notice">{visible(notice)}</p>}
       {saveError && <p className="field-error" role="alert" data-testid="key-save-error">The server refused this key: {visible(saveError)}</p>}
-      <p className="muted" data-testid="key-saved-view">Saved key: {view.inspector ? visible(view.inspectorInfo.label) : "no AI Guard provider"}, {view.authority}, fail {view.failMode}, timeout {view.timeoutMs} ms{view.inspector ? `, inspector ${view.inspectorState}` : ""}.</p>
+      <p className="muted" data-testid="key-saved-view">Saved key: {view.inspector ? visible(view.inspectorInfo.label) : "no AI Guard provider"}, {view.authority}, fail {view.failMode}, timeout {view.timeoutMs} ms{view.inspector ? `, AI Guard provider ${view.inspectorState}` : ""}.</p>
     </section>
   );
 }

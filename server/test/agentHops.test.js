@@ -39,7 +39,7 @@ test('AGENT HOPS: the advisory suggestion draws the request, the reading, each t
     assert.ok(hops.every((h) => h.mock), 'a Mock turn is mock throughout');
     const titles = hops.map((h) => h.title);
     assert.ok(titles.includes('Read your request with the lab\'s fixed rules'));
-    assert.ok(titles.includes('Change the key\'s inspector settings'));
+    assert.ok(titles.includes('Change the key\'s AI Guard provider settings'));
     assert.ok(titles.some((t) => t.startsWith('Run the scenario')));
     assert.ok(titles.includes('Explain Model Armor'));
     // The pair: two calls through the AI Gateway, each answered; the first passes (advisory logs it), the second is refused (enforcing blocks it).
@@ -160,7 +160,7 @@ test('AGENT HOPS: an inspector that did not answer is never drawn as a green ins
     const open = inspections.find((h) => /failed open/.test(h.title));
     assert.ok(closed && open, inspections.map((h) => h.title).join(' | '));
     assert.equal(closed.verdict, 'deny');
-    assert.match(closed.note, /fail-closed setting, not an inspector finding/);
+    assert.match(closed.note, /fail-closed setting, not an AI Guard provider finding/);
     assert.notEqual(open.verdict, 'ok'); assert.notEqual(open.verdict, 'deny');
     assert.match(open.fact, /no answer.*let the call through/i);
     for (const h of [closed, open]) assert.ok(h.title.length <= 60 && !codeLike(h.title));

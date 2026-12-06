@@ -60,7 +60,7 @@ export function describeActions(actions = [], source = 'mock') {
     if (!a.ok) continue;
     if (a.tool === 'configure_key') {
       const k = a.key || {};
-      said.push(`${real ? 'I changed the lab\'s teaching key' : 'I changed the LLM key'}: inspector ${k.inspector || 'none'}, authority ${k.authority}, fail ${k.failMode}, timeout ${k.timeoutMs} ms${k.inspectorState ? `, inspector ${k.inspectorState}` : ''}${sim}.`);
+      said.push(`${real ? 'I changed the lab\'s teaching key' : 'I changed the LLM key'}: AI Guard provider ${k.inspector || 'none'}, authority ${k.authority}, fail ${k.failMode}, timeout ${k.timeoutMs} ms${k.inspectorState ? `, AI Guard provider ${k.inspectorState}` : ''}${sim}.`);
     } else if (a.tool === 'run_scenario') {
       const title = findScenario(a.scenarioId)?.title || a.scenarioId;
       said.push(`I ran the scenario “${title}”${real ? ' (simulated, as every scenario is)' : ''}: ${a.outcome === 'expected result' ? 'the result is what the scenario expects' : 'the result is NOT what the scenario expects'}. Its steps are in the evidence.`);
