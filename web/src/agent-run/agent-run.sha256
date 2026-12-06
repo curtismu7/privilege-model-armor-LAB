@@ -1,5 +1,4 @@
-# sha256 of the files apps copy unchanged into web/src/agent-run/. Re-pin: shasum -a 256 AgentColumn.jsx AgentRunLayout.jsx Beat.jsx CopyButton.jsx EvidenceColumn.jsx FlowControls.jsx FlowView.jsx FlowView.test.jsx FullScreen.jsx PingSpinner.jsx TokensView.jsx ToolCallLine.jsx TopologyView.jsx TurnSteps.jsx agent-run.css agent-run.test.jsx beat.test.jsx branding/ping-logo.png evidenceColumn.test.jsx flowSteps.js flowSteps.test.jsx foldFixes.test.jsx fullScreen.test.jsx governance.js governance.test.jsx nowLine.js ping-spinner.css runFile.js smartScroll.js tryNext.js turnSteps.test.jsx useRevealedHops.js useRevealedHops.test.jsx
-0cdf5e303bd4ed0087ff8b22a90e96cbedb0c23bc929a9fd082ac4576536382f  AgentColumn.jsx
+02266bce8bca6e9d42ab8a6329f19e5373fa80f1b7b968941b4f7be425dd5a9d  AgentColumn.jsx
 b2fae9f9ae6f8b2dff8881fc48e24e499d22b595333f514c8e618a7e60bde6c6  AgentRunLayout.jsx
 d1f10a3125595d68b9ee8c870a8418fbbb611bd91d5951369778c21303023dd4  Beat.jsx
 e7945827eefb8d5f6a962c59b8aac51722d85a01757ba0ee4eb9374e3019b5c4  CopyButton.jsx
@@ -14,7 +13,7 @@ ac801b29ee0371b1b22168f341c7938b154728121b3bf26511fbd2c5cffa47f1  TokensView.jsx
 b9bc844a3d1f74cd5b918da1c5cecc2934507f114df5c32ca342043a64857a4a  TopologyView.jsx
 5938ab6dece264b597b9cdea8277c53cc29940e43144aec632eaf378512d6162  TurnSteps.jsx
 df863e98e537ce142b56afc4d4c413318fd27a6829daeaaaaecc883454988521  agent-run.css
-9186bcc09011625b9dae50ec0d4e3458e6473d2ede26be6cb983673ab1f24a51  agent-run.test.jsx
+ef18a9f9cd70020b42201c837772b32e56b269bc88bbdc7b53ff1d266c35d712  agent-run.test.jsx
 43acf1eb1f844decfc04a6ab7cde4abaf776154fbe4c7ed43fb2adeab21c0417  beat.test.jsx
 62c0f68d596b2d26591ecfa89046be008e237eeebd40e89beab7360892eee78c  branding/ping-logo.png
 53b19e8ef70b5d24002204b1449ffca439ebe8f9926d8e09415b8ef9a21d9396  evidenceColumn.test.jsx

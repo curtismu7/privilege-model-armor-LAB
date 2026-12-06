@@ -8,7 +8,7 @@ Give a presenter a visible **Clear demo** button beside the agent prompt. One de
 ## Acceptance criteria (runnable checks)
 1. After a successful run and with text in the composer, **Clear demo** calls the existing `POST /api/reset`, removes the prompt/transcript/agent evidence, restores the key to enforcing/fail closed, and restores the start/prompt choices.
 2. No new reset engine: the button uses the same `lab.reset()` as the shell Reset. It changes no other browser workspace and produces no false forgotten-workspace notice. A small upstream `composer.actions` slot is re-vendored byte-for-byte for its placement beside Send.
-3. While an agent request or reset is in flight, **Clear demo** cannot start a competing action. Send/prompt controls also wait during reset. A failed reset is named and does not claim success.
+3. While an agent request or reset is in flight, **Clear demo** cannot start a competing action. Send/prompt controls also wait during reset. A failed reset is named and does not claim success. The existing shell Reset remains available to interrupt work, but one shared lock sends it only once and only after the current agent action finishes, so a late action cannot undo the reset. A confirmed reset reports its result even if the subsequent story/info reload fails.
 4. Desktop/mobile light/dark Chromium checks show the button beside the composer, keyboard operation, successful reset, default evidence and no overflow. Mock makes no outbound calls; Real is not called.
 
 ## Unhappy paths

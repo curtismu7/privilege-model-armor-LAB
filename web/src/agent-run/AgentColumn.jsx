@@ -156,7 +156,13 @@ function Composer({ composer, turns, inputRef, beatOpen = false }) {
         <button type="submit" className="primary" aria-disabled={blocked ? "true" : undefined} aria-describedby={blocked ? hintId : undefined} data-testid="composer-send">
           {busyOf(composer, turns) ? "Running…" : beatOpen ? "Approval required" : "Send"}
         </button>
-        {composer.actions && cloneElement(composer.actions, { disabled: busy || composer.actions.props.disabled })}
+        {composer.actions && cloneElement(composer.actions, {
+          // Keep the action focusable so its reason can be read; block the callback, including keyboard-generated clicks, while the composer works.
+          disabled: composer.actions.props.disabled,
+          "aria-disabled": busy || composer.actions.props.disabled ? "true" : composer.actions.props["aria-disabled"],
+          "aria-describedby": busy ? hintId : composer.actions.props["aria-describedby"],
+          onClick: (event) => { if (busy) { event.preventDefault(); return; } composer.actions.props.onClick?.(event); },
+        })}
         <span id={hintId} className="sr-only">{blocked ? why : ""}</span>
       </form>
     </>

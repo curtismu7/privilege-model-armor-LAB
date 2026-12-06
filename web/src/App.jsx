@@ -76,7 +76,7 @@ export default function App() {
   const pickTheme = (next) => { try { if (next === "auto") localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, next); } catch { /* not remembered */ } setTheme(next); };
   const select = (id) => { setPage(id); try { window.history.replaceState(null, "", `#${id}`); } catch { /* ignore */ } };
   const reset = async (reason = "reset") => {
-    setResetMsg("");
+    if (!lab.busy) setResetMsg("");
     const result = await lab.reset(reason);
     const success = result.reason === "agent-clear" ? "Demo cleared: this workspace is back to its default key and no run is shown." : "Reset: the key is back to its default inspector, enforcing and failing closed, the lab clock is at zero, the last run is cleared and the diagram is back in place.";
     const failure = `${result.reason === "agent-clear" ? "Clear demo" : "Reset"} failed: ${result.error} (HTTP ${result.status}). ${result.message} The prompt, response and evidence were kept.`;

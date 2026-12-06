@@ -135,6 +135,20 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
     expect(h.lab.calls.some((c) => c.path === "/api/reset" && c.method === "POST")).toBe(true);
   });
 
+  it("shell Reset waits behind an Inspector scenario and repeated activation sends one POST", async () => {
+    let release; const waiting = new Promise((resolve) => { release = resolve; });
+    const user = await h.mount({ overrides: { "/api/scenario/injection-blocked-when-enforcing": async (_init, _url, pass) => { await waiting; return pass(); } } });
+    await user.click(await screen.findByTestId("scenario-injection-blocked-when-enforcing"));
+    await waitFor(() => expect(screen.getByTestId("scenario-injection-blocked-when-enforcing")).toBeDisabled());
+    await user.click(screen.getByTestId("reset"));
+    fireEvent.click(screen.getByTestId("reset"));
+    expect(h.lab.calls.filter((c) => c.path === "/api/reset")).toHaveLength(0);
+    release();
+    await waitFor(() => expect(screen.getByTestId("reset-note")).toHaveTextContent(/Reset: the key is back/));
+    await screen.findByTestId("result-empty");
+    expect(h.lab.calls.filter((c) => c.path === "/api/reset")).toHaveLength(1);
+  });
+
   it("a failed shell Reset is named and keeps the result in view", async () => {
     const user = await h.mount({ overrides: { "/api/reset": () => jsonResponse(503, { error: "reset_refused", message: "The reset was refused; nothing was cleared." }) } });
     await user.click(await screen.findByTestId("scenario-injection-blocked-when-enforcing"));

@@ -22,12 +22,17 @@ export default function useLab() {
   const [obsRunId, setObsRunId] = useState(null);
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(false);
+  const busyCount = useRef(0);
+  const startWork = () => { busyCount.current += 1; setBusy(true); };
+  const finishWork = () => { busyCount.current = Math.max(0, busyCount.current - 1); setBusy(busyCount.current > 0); };
   const evidenceSeq = useRef(0);
   const clearEvidence = useCallback(() => { evidenceSeq.current += 1; lastRef.current = null; setLast(null); setObs(null); setObsRunId(null); }, []);
   const blankObs = useCallback(() => { setObs(null); setObsRunId(null); }, []);
   const [forgotten, setForgotten] = useState(false); // the server forgot this tab's workspace (see workspace.js)
   const [epoch, setEpoch] = useState(0);
   const lastRef = useRef(null); // lets the eviction callback distinguish the discarded previous run from a still-running request
+  const workRef = useRef(Promise.resolve()); // server actions and resets finish in order; a late action must not overtake Reset
+  const enqueue = (request) => { const operation = workRef.current.catch(() => {}).then(request); workRef.current = operation.catch(() => {}); return operation; };
   useEffect(() => { lastRef.current = last; }, [last]);
   const seq = useRef(0);
   const verticalRef = useRef(vertical); // the forgotten-workspace handler reads the CURRENT vertical without re-subscribing on every change
@@ -69,9 +74,9 @@ export default function useLab() {
   }, []);
 
   // A run is data, a refusal included. A retained Real failure is both: its response and evidence are shown, and { ok: false } keeps the error alert.
-  const runLive = useCallback(async (prompt) => {
+  const runLive = useCallback((prompt) => enqueue(async () => {
     const ticket = ++evidenceSeq.current;
-    setAttempt(ticket); setLast(null); setObs(null); setObsRunId(null); setBusy(true);
+    setAttempt(ticket); setLast(null); setObs(null); setObsRunId(null); startWork();
     try {
       const r = await postRun(prompt);
       if (ticket !== evidenceSeq.current) return { ok: false, stale: true };
@@ -83,12 +88,12 @@ export default function useLab() {
       lastRef.current = next; setLast(next);
       if (!await refreshObs(runId, ticket)) return { ok: false, stale: true };
       return retainedFailure ? { ok: false, status: r.status, message: say(r, "The run"), code: r.body?.error } : { ok: true };
-    } finally { if (ticket === evidenceSeq.current) setBusy(false); }
-  }, [refreshObs]);
+    } finally { finishWork(); }
+  }), [refreshObs]);
 
-  const runScenario = useCallback(async (id) => {
+  const runScenario = useCallback((id) => enqueue(async () => {
     const ticket = ++evidenceSeq.current;
-    setAttempt(ticket); setLast(null); setObs(null); setObsRunId(null); setBusy(true);
+    setAttempt(ticket); setLast(null); setObs(null); setObsRunId(null); startWork();
     try {
       const r = await postScenario(id);
       if (ticket !== evidenceSeq.current) return { ok: false, stale: true };
@@ -99,12 +104,12 @@ export default function useLab() {
       lastRef.current = next; setLast(next);
       await refreshObs(runId, ticket);
       return { ok: true };
-    } finally { if (ticket === evidenceSeq.current) setBusy(false); }
-  }, [refreshObs]);
+    } finally { finishWork(); }
+  }), [refreshObs]);
 
-  const runRealGemini = useCallback(async (turns) => {
+  const runRealGemini = useCallback((turns) => enqueue(async () => {
     const ticket = ++evidenceSeq.current;
-    setAttempt(ticket); setLast(null); setObs(null); setObsRunId(null); setBusy(true);
+    setAttempt(ticket); setLast(null); setObs(null); setObsRunId(null); startWork();
     try {
       const r = await postGeminiLive({ turns });
       if (ticket !== evidenceSeq.current) return { ok: false, stale: true };
@@ -116,47 +121,55 @@ export default function useLab() {
       lastRef.current = next; setLast(next);
       if (!await refreshObs(runId, ticket)) return { ok: false, stale: true };
       return retainedFailure ? { ok: false, status: r.status, message: say(r, "The Real session"), code: r.body?.error } : { ok: true, runId };
-    } finally { if (ticket === evidenceSeq.current) setBusy(false); }
-  }, [refreshObs]);
+    } finally { finishWork(); }
+  }), [refreshObs]);
 
-  // Joins an agent request to the run API's evidence sequence. beginAgent owns one ticket through adoption or abandonment.
-  const beginAgent = useCallback(() => { const ticket = ++evidenceSeq.current; setAttempt(ticket); setLast(null); lastRef.current = null; setObs(null); setObsRunId(null); setBusy(true); return ticket; }, []);
-  const abandonAgent = useCallback((ticket) => { if (ticket === evidenceSeq.current) setBusy(false); }, []);
+  // Joins an agent request to the run API's evidence sequence. runAgent owns one ticket through adoption or abandonment.
+  const runAgent = useCallback((request) => {
+    const ticket = ++evidenceSeq.current;
+    setAttempt(ticket); setLast(null); lastRef.current = null; setObs(null); setObsRunId(null); startWork();
+    return enqueue(() => request(ticket)).finally(finishWork);
+  }, []);
+  const abandonAgent = useCallback(() => {}, []); // the page keeps its completion callback; runAgent owns the queue until it settles
 
   // The agent executes on the server but adopts that same run and observability record here. No second request, no duplicate run.
+  // runAgent owns the whole operation, including adoption; its counted lock settles after RefreshObs too.
   const adoptAgentResult = useCallback(async (body, ticket) => {
     if (ticket !== evidenceSeq.current) return { ok: false, stale: true };
-    try {
-      const action = [...(body.actions || [])].reverse().find((a) => a.runId === body.runId);
-      if (!action) return { ok: false, stale: true };
-      if (action.tool === "run_scenario") {
-        const { runId, ...scenario } = action.scenario;
-        const next = { kind: "scenario", id: scenario.id, scenario, runId: body.runId };
-        lastRef.current = next; setLast(next);
-      } else {
-        const next = { kind: action.source === "real" ? "real-inspector" : "live", result: action.run, runId: body.runId, trace: action.trace };
-        lastRef.current = next; setLast(next);
-      }
-      return { ok: await refreshObs(body.runId, ticket) };
-    } finally { if (ticket === evidenceSeq.current) setBusy(false); }
+    const action = [...(body.actions || [])].reverse().find((a) => a.runId === body.runId);
+    if (!action) return { ok: false, stale: true };
+    if (action.tool === "run_scenario") {
+      const { runId, ...scenario } = action.scenario;
+      const next = { kind: "scenario", id: scenario.id, scenario, runId: body.runId };
+      lastRef.current = next; setLast(next);
+    } else {
+      const next = { kind: action.source === "real" ? "real-inspector" : "live", result: action.run, runId: body.runId, trace: action.trace };
+      lastRef.current = next; setLast(next);
+    }
+    return { ok: await refreshObs(body.runId, ticket) };
+    // runAgent's surrounding operation holds the busy lock through this evidence refresh.
   }, [refreshObs]);
 
+  const resetRef = useRef(null);
   const reset = useCallback(async (reason = "reset") => {
-    // The next call after a Reset meets a new workspace on purpose: that is not a forgotten one. The used mark is cleared only after
-    // the server confirms the Reset; on a failure the old workspace and every visible piece of evidence remain untouched.
-    setForgotten(false); setBusy(true);
-    const r = await postReset();
-    if (!r.ok) {
-      setBusy(false);
-      return { ok: false, reason, status: r.status, error: r.body?.error || "reset_failed", message: r.body?.message || `Reset failed (HTTP ${r.status}).` };
-    }
-    markWorkspaceUnused();
-    clearScenarioHash(); // the address may still name a scenario: Reset takes it out, so the page that opens again does not run it again
-    setForgotten(false); clearEvidence(); setBusy(false); setEpoch((n) => n + 1);
-    await load(vertical ?? undefined);
-    return { ok: true, reason };
+    // Shell Reset remains available during a run, but waits behind the server-side action. A late action cannot overtake it.
+    // Clear locks through composer.running. Repeated activation of the same entry point shares one request: only one POST /reset.
+    const pending = resetRef.current;
+    if (pending) { const result = await pending; return result.reason === reason ? result : { ...result, reason, duplicate: true }; }
+    setForgotten(false); startWork();
+    const operation = enqueue(async () => {
+      const r = await postReset();
+      if (!r.ok) return { ok: false, reason, status: r.status, error: r.body?.error || "reset_failed", message: r.body?.message || `Reset failed (HTTP ${r.status}).` };
+      markWorkspaceUnused(); // only a confirmed reset makes this tab's next workspace deliberately fresh
+      clearScenarioHash(); // the address may still name a scenario: Reset takes it out, so the page that opens again does not run it again
+      setForgotten(false); clearEvidence(); setEpoch((n) => n + 1);
+      void load(vertical ?? undefined); // a supplemental load gets its own named error; it cannot delay or reverse a confirmed reset result
+      return { ok: true, reason };
+    }).finally(() => { resetRef.current = null; finishWork(); });
+    resetRef.current = operation;
+    return operation; // repeat callers report their own reason without issuing another POST
   }, [load, vertical, clearEvidence]);
 
   const reload = useCallback(() => load(vertical ?? undefined), [load, vertical]);
-  return { vertical, setVertical, info, story, source: info?.source || null, error, modeError, forgotten, dismissForgotten: () => setForgotten(false), last, obs: obsRunId && obsRunId === last?.runId ? obs : null, busy, attempt, epoch, reload, switchMode, runLive, runRealGemini, runScenario, beginAgent, abandonAgent, adoptAgentResult, reset };
+  return { vertical, setVertical, info, story, source: info?.source || null, error, modeError, forgotten, dismissForgotten: () => setForgotten(false), last, obs: obsRunId && obsRunId === last?.runId ? obs : null, busy, attempt, epoch, reload, switchMode, runLive, runRealGemini, runScenario, runAgent, abandonAgent, adoptAgentResult, reset };
 }

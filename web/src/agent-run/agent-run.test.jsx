@@ -129,12 +129,28 @@ describe("AgentColumn", () => {
       const form = screen.getByTestId("composer-send").closest("form");
       expect(button.closest("form")).toBe(form);
       expect(Array.from(form.querySelectorAll("button")).at(-1)).toBe(button);
-      expect(button).not.toBeDisabled();
+      expect(button).not.toHaveAttribute("aria-disabled", "true");
       button.focus();
       fireEvent.submit(button);
       fireEvent.click(button);
       expect(clear).toHaveBeenCalledTimes(1); // native keyboard activation is covered again in Chromium
       rerender(<AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {}, running: true, actions }} />);
+      const working = screen.getByRole("button", { name: "Clear demo" });
+      expect(working).toHaveAttribute("aria-disabled", "true");
+      expect(working).not.toBeDisabled(); // focus remains available to read the shared reason
+      working.focus(); fireEvent.click(working);
+      expect(clear).toHaveBeenCalledTimes(1);
+      expect(working).toHaveAttribute("aria-describedby");
+      expect(document.getElementById(working.getAttribute("aria-describedby"))).toHaveTextContent("The agent is working. Wait for its answer.");
+      rerender(<AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {}, actions }} turns={[{ id: 1, you: "holding", working: true }]} />);
+      fireEvent.click(screen.getByRole("button", { name: "Clear demo" }));
+      expect(clear).toHaveBeenCalledTimes(1);
+      rerender(<AgentColumn agent={agent} beat={<div>Approval required</div>} composer={{ kind: "chat", onSubmit() {}, actions }} />);
+      expect(screen.getByRole("button", { name: "Clear demo" })).toHaveAttribute("aria-disabled", "true");
+      expect(screen.getByText("Respond to the approval request first.", { selector: ".sr-only" })).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Clear demo" }));
+      expect(clear).toHaveBeenCalledTimes(1);
+      rerender(<AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {}, actions: <button type="button" disabled onClick={clear}>Clear demo</button> }} />);
       expect(screen.getByRole("button", { name: "Clear demo" })).toBeDisabled();
       rerender(<AgentColumn agent={agent} composer={{ kind: "chat", onSubmit() {} }} />);
       expect(screen.queryByRole("button", { name: "Clear demo" })).not.toBeInTheDocument();
