@@ -3,7 +3,7 @@
 // (runTrace.js). Nothing is invented: an in-process tool step says it made no HTTP call, and a Real step whose request the lab does not keep says so.
 // Titles are plain English; the method, URL and tool name stay on the call line (request). Texts are the ones the runs already masked.
 import { exchangesFor } from './runTrace.js';
-import { MAX_AGENT_MESSAGE } from './chatAgent.js';
+import { MAX_AGENT_MESSAGE, friendlyAgentError } from './chatAgent.js';
 import { safeShow } from './guardPath.js';
 
 const CALL_TITLE = { 'inspect-prompt': 'Inspect the prompt', 'inspect-response': 'Inspect the response', model: 'Call the model' };
@@ -73,7 +73,8 @@ export function agentHops({ message, status, body = {}, language = null }) {
   if (language?.ran && real) {
     push({ kind: 'agent-model', title: 'Ask the agent model which tools to use', from: 'agent', to: 'llm', verdict: language.ok ? 'ok' : 'error', source: 'real',
       request: { text: `No recorded request line: the lab does not keep a copy of the request it sent to the configured agent route (${body.languageSource || 'agent protocol'}).` },
-      response: body.observed && !language.ok ? { status: body.observed.status, body: { text: body.observed.text } } : { body: { assistantText: language.assistantText ?? null } } });
+      response: body.observed && !language.ok ? { status: body.observed.status, body: { text: body.observed.text } } : { body: { assistantText: language.assistantText ?? null } },
+      ...(body.observed && !language.ok ? { note: friendlyAgentError(body.error, body.message) } : {}) });
   } else if (language?.ran) {
     push({ kind: 'agent-read', title: 'Read your request with the lab\'s fixed rules', from: 'agent', to: 'agent', verdict: language.ok ? 'ok' : 'error', source: 'mock', request: null, response: null, fact: language.ok ? 'deterministic parser, not a model' : 'the request was refused', note: 'No API call: the Mock agent reads your words with fixed rules inside the lab.' });
   }
