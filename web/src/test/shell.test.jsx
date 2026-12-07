@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
 import App, { MODE_LINES } from "../App.jsx";
+import useLab from "../hooks/useLab.js";
 import { validateConfig } from "../../../server/src/customer.js";
 import { AIRLINE, RETIRED_AIRLINE_NAMES } from "../../../server/src/brand/airlineBrand.js";
 import { jsonResponse } from "./harness.js";
-import { nav, screen, text, useLabHarness, waitFor, within } from "./util.jsx";
+import { chooseVertical, nav, screen, selectedMode, text, useLabHarness, waitFor, within } from "./util.jsx";
 
 const h = useLabHarness();
 const PAGES = ["Demo agent", "AI Guard", "Gemini Live", "Vertex AI", "Diagram", "Stories and talk track", "Limits (UNVERIFIED)"];
@@ -13,7 +14,7 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
   it("the default Inspector page names the customer in its intro; another pack shows its own brand", async () => {
     const user = await h.mount();
     expect(text("head-intro")).toMatch(new RegExp(`^${AIRLINE.name} runs the passenger chat assistant through one LLM key\\. The key holds one AI Guard provider`));
-    await user.selectOptions(screen.getByTestId("vertical-select"), "finance");
+    await chooseVertical(user, "finance");
     await waitFor(() => expect(text("head-intro")).toMatch(/^Fabrikam Bank runs the advisor briefing assistant through one LLM key\./));
     expect(text("head-intro")).not.toContain(RETIRED_AIRLINE_NAMES[0]);
   });
@@ -42,7 +43,7 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
     }
     cleanup();
     render(<App />);
-    await waitFor(() => { if (!document.querySelector("[data-testid='mode']")) throw new Error("not loaded"); });
+    await waitFor(() => { if (!document.querySelector("[data-testid='mode-seg']")) throw new Error("not loaded"); });
     expect(screen.queryByTestId("mode-modal")).toBeNull();
   });
 
@@ -56,7 +57,7 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
 
   it("shows the mode in the header and a Mock / Real toggle: Mock pressed, Real DISABLED with the plain reason from the server", async () => {
     await h.mount();
-    expect(text("mode")).toBe("Mock");
+    await selectedMode("Mock");
     expect(screen.getByTestId("mode-mock")).toHaveAttribute("aria-pressed", "true");
     const real = screen.getByTestId("mode-real");
     // The shared Mode control keeps a locked Real focusable (aria-disabled, with the reason as its title); pressing it asks nothing.
@@ -78,7 +79,7 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
     expect(real).not.toHaveAttribute("aria-disabled", "true");
     await user.click(real);
     await waitFor(() => expect(screen.getByTestId("mode-error-banner")).toHaveTextContent(/PMA_LLM_GATEWAY_URL/));
-    expect(text("mode")).toBe("Mock");
+    await selectedMode("Mock");
     const posts = h.lab.calls.filter((c) => c.path === "/api/mode" && c.method === "POST");
     expect(posts.map((c) => c.body)).toEqual([{ source: "real" }]);
   });
@@ -106,7 +107,7 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
   it("presenter mode shows the talk-track line for the page, with the header mode badge; P toggles and Escape leaves", async () => {
     const user = await h.mount();
     await user.click(screen.getByTestId("presenter"));
-    expect(text("mode")).toBe("Mock");
+    await selectedMode("Mock");
     expect(screen.getByTestId("presenter-say")).toHaveTextContent(/2026-11-21 release notes/);
     fireEvent.keyDown(window, { key: "Escape" });
     await waitFor(() => expect(screen.getByTestId("presenter")).toHaveAttribute("aria-pressed", "false"));
@@ -114,7 +115,7 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
     expect(screen.getByTestId("presenter")).toHaveAttribute("aria-pressed", "true");
     await nav(user, "Diagram");
     expect(screen.getByTestId("presenter-say")).toHaveTextContent(/In the default Mock, everything is simulated/i);
-    expect(text("mode")).toBe("Mock");
+    await selectedMode("Mock");
   });
 
   it("the talk track dialog opens with every section, filled for the vertical", async () => {
@@ -124,6 +125,29 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
     expect(within(dialog).getAllByText(new RegExp(AIRLINE.name)).length).toBeGreaterThan(0);
     expect(dialog.textContent).toMatch(/A prompt injection is stopped by the gateway/);
     expect(dialog.textContent).not.toMatch(/\{\{/);
+  });
+
+  it("three already-issued agent actions finish in request order before one queued Reset", async () => {
+    await h.mount();
+    const { result } = renderHook(() => useLab());
+    const nativeFetch = globalThis.fetch;
+    const restoreFetch = () => { globalThis.fetch = nativeFetch; };
+    globalThis.fetch = async (url, init) => { if (String(url).includes('/api/reset')) order.push('reset'); return nativeFetch(url, init); };
+    const gates = Array.from({ length: 3 }, () => { let release; const waiting = new Promise((r) => { release = r; }); return { waiting, release }; });
+    const order = [];
+    const operations = gates.map((gate, i) => result.current.runAgent(async () => {
+      order.push(`agent-${i}-start`);
+      await gate.waiting;
+      order.push(`agent-${i}-end`);
+    }));
+    const reset = result.current.reset();
+    await act(async () => { await Promise.resolve(); });
+    expect(order).toEqual(["agent-0-start"]);
+    for (const gate of gates) await act(async () => { gate.release(); await Promise.resolve(); });
+    try {
+      await act(async () => { await Promise.all([...operations, reset]); });
+    } finally { restoreFetch(); }
+    expect(order).toEqual(["agent-0-start", "agent-0-end", "agent-1-start", "agent-1-end", "agent-2-start", "agent-2-end", "reset"]);
   });
 
   it("Reset clears the last run and says what it did", async () => {
@@ -161,8 +185,9 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
     expect(screen.queryByTestId("result-empty")).toBeNull();
   });
 
-  it("the version button opens THIS lab's notes (never another lab's release notes): Mock and the two independent Real lanes, the sourced claims, UNVERIFIED, no claim about detection, a Limits link", async () => {
+  it("the release-notes item in Help opens THIS lab's notes (never another lab's): Mock and the two independent Real lanes, the sourced claims, UNVERIFIED, no claim about detection, a Limits link", async () => {
     const user = await h.mount();
+    await user.click(screen.getByTestId("help-menu"));
     await user.click(screen.getByTestId("version"));
     const dialog = await screen.findByTestId("about-dialog");
     expect(screen.queryByTestId("release-notes")).toBeNull();
