@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import App, { MODE_LINES } from "../App.jsx";
 import { validateConfig } from "../../../server/src/customer.js";
+import { AIRLINE, RETIRED_AIRLINE_NAMES } from "../../../server/src/brand/airlineBrand.js";
 import { jsonResponse } from "./harness.js";
 import { nav, screen, text, useLabHarness, waitFor, within } from "./util.jsx";
 
@@ -11,10 +12,10 @@ const PAGES = ["Demo agent", "AI Guard", "Gemini Live", "Vertex AI", "Diagram", 
 describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
   it("the default Inspector page names the customer in its intro; another pack shows its own brand", async () => {
     const user = await h.mount();
-    expect(text("head-intro")).toMatch(/^AirGuard Airlines runs the passenger chat assistant through one LLM key\. The key holds one AI Guard provider/);
+    expect(text("head-intro")).toMatch(new RegExp(`^${AIRLINE.name} runs the passenger chat assistant through one LLM key\\. The key holds one AI Guard provider`));
     await user.selectOptions(screen.getByTestId("vertical-select"), "finance");
     await waitFor(() => expect(text("head-intro")).toMatch(/^Fabrikam Bank runs the advisor briefing assistant through one LLM key\./));
-    expect(text("head-intro")).not.toContain("AirGuard");
+    expect(text("head-intro")).not.toContain(RETIRED_AIRLINE_NAMES[0]);
   });
 
   it("opens on the MOCK modal with the lab's line: what is simulated, the three vendors named as NOT called, what is sourced and that the rest is UNVERIFIED", async () => {
@@ -120,7 +121,7 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
     const user = await h.mount();
     await user.click(screen.getByTestId("talk-track-toggle"));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getAllByText(/AirGuard Airlines/).length).toBeGreaterThan(0);
+    expect(within(dialog).getAllByText(new RegExp(AIRLINE.name)).length).toBeGreaterThan(0);
     expect(dialog.textContent).toMatch(/A prompt injection is stopped by the gateway/);
     expect(dialog.textContent).not.toMatch(/\{\{/);
   });

@@ -2,6 +2,7 @@
 // tokens; each of four vertical packs (airlines is the default) (data/verticals/*.json) defines every token, and customer.config.json may override
 // the person-facing ones. A test fails on any token that a story uses and a pack does not define.
 import fs from 'node:fs';
+import { AIRLINE } from './brand/airlineBrand.js';
 
 const TOKEN = /\{\{\s*(\w+)\s*\}\}/g;
 // (HERE is a variable on purpose: Vite rewrites a literal `new URL('./x', import.meta.url)` into an asset URL, which would break the web tests that load this module.)
@@ -14,6 +15,7 @@ export function loadVerticals(dir = DIR) {
   const out = {};
   for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.json')).sort()) {
     const v = JSON.parse(fs.readFileSync(new URL(f, dir), 'utf8'));
+    if (v.id === 'airlines') v.cast = { castBrand: AIRLINE.name, ...v.cast };
     out[v.id] = Object.freeze({ id: v.id, label: v.label, cast: Object.freeze({ ...v.cast }) });
   }
   return Object.freeze(out);
