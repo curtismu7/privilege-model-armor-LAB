@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import ShellBar from "./top-menu/ShellBar.jsx";
-import { applyFontSize } from "./top-menu/TopMenu.jsx";
+import TopMenu, { applyFontSize } from "./top-menu/TopMenu.jsx";
 import TalkTrackDialog from "./talk-track/TalkTrackDialog.jsx";
 import AboutDialog from "./about/AboutDialog.jsx";
 import ModeModal from "./mode-modal/ModeModal.jsx";
@@ -18,15 +17,15 @@ import { visible } from "./safeText";
 import { pageFromHash, shortcutTarget } from "./nav.js";
 
 // The agent chat is the first tab and the page the lab opens on (final UI standard criterion 21; owner 2026-12-05: the chat is the primary driver).
-// The shared ShellBar owns the responsive nav labels and layout.
+// `short` is the label a narrow bar shows; the full name stays the accessible name.
 export const PAGES = [
-  { id: "agent", label: "Demo agent", View: AgentPage },
+  { id: "agent", label: "Demo agent", short: "Agent", View: AgentPage },
   { id: "inspector", label: "AI Guard", View: InspectorPage },
-  { id: "gemini", label: "Gemini Live", View: GeminiPage },
-  { id: "vertex", label: "Vertex AI", View: VertexPage },
+  { id: "gemini", label: "Gemini Live", short: "Gemini", View: GeminiPage },
+  { id: "vertex", label: "Vertex AI", short: "Vertex", View: VertexPage },
   { id: "diagram", label: "Diagram", View: DiagramPage },
-  { id: "stories", label: "Stories and talk track", View: StoriesPage },
-  { id: "limits", label: "Limits (UNVERIFIED)", View: LimitsPage },
+  { id: "stories", label: "Stories and talk track", short: "Stories", View: StoriesPage },
+  { id: "limits", label: "Limits (UNVERIFIED)", short: "Limits", View: LimitsPage },
 ];
 // The Real-or-mock modal reports actual mode. Availability is independent per Real lane and scenarios always stay Mock.
 export const MODE_LINES = {
@@ -85,7 +84,7 @@ export default function App() {
     setResetMsg(result.ok ? success : failure);
   };
 
-  // A tab picked in the phone menu closes the menu: ShellBar owns the links and TopMenu owns the sheet.
+  // A tab picked in the phone menu closes the menu: TopMenu owns the sheet, so press its own button, which also takes the focus.
   const closeMenuOnTab = (event) => {
     if (!event.target.closest(".sheet > .sheet__nav a[href]")) return;
     const button = document.querySelector('[data-testid="menu-button"]');
@@ -94,7 +93,13 @@ export default function App() {
   };
 
   const { source, story, info } = lab;
-  // The shared bar and its phone sheet draw the same links, with navigation opening once.
+  // The tabs are drawn twice: in the bar, and again in the phone menu sheet (TopMenu's children). A narrow bar shows the short label; the name stays full.
+  const tabLinks = PAGES.map((p) => (
+    <a key={p.id} href={`#${p.id}`} aria-label={p.short ? p.label : undefined} title={p.short ? p.label : undefined} aria-current={page === p.id ? "page" : undefined} onClick={(e) => { e.preventDefault(); select(p.id); }}>
+      <span className={p.short ? "nav-label__full" : undefined}>{p.label}</span>
+      {p.short && <span className="nav-label__short" aria-hidden="true">{p.short}</span>}
+    </a>
+  ));
   // Until the server has answered, no mode is claimed and Real is not offered.
   const realOff = info ? info.realAvailable === false : false;
   const realWhy = info?.realReason || "Real is not available. Mock keeps working.";
@@ -104,14 +109,16 @@ export default function App() {
   const sc = lab.last?.scenario ? story?.stories.find((s) => s.scenario === lab.last.scenario.id) : null;
   const say = !story ? [] : page === "inspector" ? story.talkTrack.filter((x) => x.id === (sc ? sc.id : "before-you-start")) : story.talkTrack.filter((x) => (PRESENTER_TALK[page] || []).includes(x.id));
 
-  const title = visible(story?.name || "Privilege Model Armor LAB");
   return (
     <div className={`app${presenter ? " app--presenter" : ""}`}>
-      <h1 className="sr-only">{title}</h1>
-      <div onClick={closeMenuOnTab}>
-        <ShellBar
-          brand={{ mark: "PMA", name: title }}
-          nav={{ items: PAGES.map(({ id, label }) => ({ id, label })), current: page, onSelect: select }}
+      <header className="shell-bar" onClick={closeMenuOnTab}>
+        <span className="shell-brand">
+          <span className="shell-logo" aria-hidden="true">PMA</span>
+          <h1 title={visible(story?.name || "Privilege Model Armor LAB")}>{visible(story?.name || "Privilege Model Armor LAB")}</h1>
+          {source && <span className="mode-chip" data-mode={source} data-testid="mode" title={source === "real" ? "Real: only configured gateway lanes make calls; scenarios stay Mock" : "Mock: nothing leaves this machine"}>{source === "real" ? "Real" : "Mock"}</span>}
+        </span>
+        <nav className="shell-nav shell-bar__nav" aria-label="Lab sections">{tabLinks}</nav>
+        <TopMenu
           // Rule 19: the server decides what a mode switch does (POST /api/mode with exactly { source }); Real is offered only when a Real lane is configured.
           mode={{ value: source || "", onChange: lab.switchMode, realAvailable: Boolean(info) && !realOff, realHint: realOff ? realWhy : "Real: only the configured AI Guard provider, Gemini and demo-agent lanes call out (owner-run); scenarios stay Mock", realHintAlways: true }}
           vertical={{ value: vertical, onChange: lab.setVertical, options: verticals }}
@@ -124,9 +131,18 @@ export default function App() {
           version={info?.version ? `v${info.version}` : null}
           onVersion={() => setAboutOpen((v) => !v)}
           onReset={() => reset()}
-        />
+        >
+          <div className="sheet__nav" aria-label="Menu sections">
+            {tabLinks}
+            <label className="sheet__vertical">Vertical
+              <select aria-label="Vertical menu" data-testid="sheet-vertical-select" value={vertical} onChange={(e) => lab.setVertical(e.target.value)}>
+                {verticals.map((v) => <option key={v} value={v}>{v}</option>)}
+              </select>
+            </label>
+          </div>
+        </TopMenu>
         {realOff && <span className="sr-only" id="real-reason" data-testid="real-reason">{realWhy}</span>}
-      </div>
+      </header>
       <main className="page">
         {lab.forgotten && (
           <div className="reset-note" role="status" data-testid="workspace-forgotten">

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { fireEvent } from "@testing-library/react";
 import { jsonResponse } from "./harness.js";
-import { screen, selectedMode, text, useLabHarness, waitFor } from "./util.jsx";
+import { screen, text, useLabHarness, waitFor } from "./util.jsx";
 
 const h = useLabHarness();
 const KEY = "pma-test-sentinel-never-render";
@@ -48,7 +48,7 @@ describe("Real lanes UI", () => {
     await user.click(await screen.findByTestId("scenario-injection-blocked-when-enforcing")); await screen.findByTestId("verdict");
     fireEvent.change(screen.getByTestId("prompt"), { target: { value: "first" } }); await user.click(screen.getByTestId("run"));
     await waitFor(() => expect(screen.queryByTestId("verdict")).toBeNull());
-    await user.click(screen.getByTestId("mode-mock")); await selectedMode("Mock"); expect(screen.queryByTestId("real-inspector-result")).toBeNull();
+    await user.click(screen.getByTestId("mode-mock")); await waitFor(() => expect(text("mode")).toBe("Mock")); expect(screen.queryByTestId("real-inspector-result")).toBeNull();
     releaseFirst(jsonResponse(200, { source: "real", protocol: "pma-inspector-json/1", status: 200, headers: [], findings: [], inspection: { observed: true, value: "block", outcome: "refused" }, contentInspection: {}, error: null, model: "m", latencyMs: 1, runId: "first" }));
     await waitFor(() => expect(h.lab.calls.some((c) => c.path === "/api/run" && c.body?.prompt === "first")).toBe(true));
     expect(screen.queryByTestId("real-inspector-result")).toBeNull();
@@ -59,7 +59,7 @@ describe("Real lanes UI", () => {
     let release; const pending = new Promise((r) => { release = r; });
     const user = await h.mount({ page: "gemini", env: geminiEnv, overrides: { "/api/gemini-live": (init) => JSON.parse(init.body).turns[0]?.includes("old") ? pending : jsonResponse(502, { error: "unreachable", message: "No session opened." }) } });
     await screen.findByTestId("real-gemini"); fireEvent.change(screen.getByTestId("real-live-turns"), { target: { value: "old" } }); await user.click(screen.getByTestId("real-live-run"));
-    await user.click(screen.getByTestId("mode-mock")); await selectedMode("Mock");
+    await user.click(screen.getByTestId("mode-mock")); await waitFor(() => expect(text("mode")).toBe("Mock"));
     release(jsonResponse(200, { ...liveResult, runId: "old" }));
     await waitFor(() => expect(screen.queryByTestId("real-live-result")).toBeNull());
   });

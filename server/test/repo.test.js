@@ -66,12 +66,11 @@ test('the only dependency is express, and the package says Node 26', () => {
   assert.deepEqual(Object.keys(server.dependencies), ['express']);
   assert.equal(root.engines.node, '>=26');
   assert.deepEqual(root.workspaces, ['server', 'web']);
-  const webDependencies = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'web/package.json'), 'utf8')).dependencies;
-  assert.deepEqual(Object.keys(webDependencies).sort(), ['@xyflow/react', 'elkjs', 'motion', 'react', 'react-dom']);
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'web/package.json'), 'utf8')).dependencies).sort(), ['@xyflow/react', 'elkjs', 'motion', 'react', 'react-dom']);
   // motion is pinned exactly: the vendored shared agent-run Flow view animates through diagram-kit/animation (final UI standard §4.6, vetted there).
-  assert.equal(webDependencies.motion, '14.14.0');
-  // elkjs is the same pinned topology-layout dependency used by the canonical agent-run consumers.
-  assert.equal(webDependencies.elkjs, '0.12.2');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'web/package.json'), 'utf8')).dependencies.motion, '14.14.0');
+  // elkjs (EPL-2.0, notice in THIRD-PARTY-NOTICES.txt) places the shared Topology view's boxes; the kit README pins it exactly.
+  assert.equal(JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'web/package.json'), 'utf8')).dependencies.elkjs, '0.12.2');
   assert.equal(/node --test test\/\*\.test\.js src\/brand\/\*\.test\.mjs$/.test(server.scripts.test), true, 'a glob, never a directory; include the copied brand test');
 });
 

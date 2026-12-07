@@ -13,14 +13,14 @@ const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest
 
 // pin file -> the folder its files live in. A pin line is `<hash>  <file>`, or `<hash>  shared/.../<file>`; gatewayTrace.js lives in server/src.
 const GROUPS = [
-  { pin: 'web/src/top-menu/top-menu.sha256', dir: 'web/src/top-menu', files: ['TopMenu.jsx', 'ShellBar.jsx', 'top-menu.css', 'ReleaseNotes.jsx', 'pageScroll.js'] },
+  { pin: 'web/src/top-menu/top-menu.sha256', dir: 'web/src/top-menu', files: ['TopMenu.jsx', 'top-menu.css', 'ReleaseNotes.jsx', 'pageScroll.js'] },
   { pin: 'web/src/floating-dialog/floating-dialog.sha256', dir: 'web/src/floating-dialog', files: ['FloatingDialog.jsx', 'floating-dialog.css', 'floating-dialog.test.jsx', 'geometry.js', 'useFloatingPanel.js'] },
   { pin: 'web/src/diagram-kit/diagram-kit.sha256', dir: 'web/src/diagram-kit', files: ['DiagramKit.jsx', 'DiagramKit.test.jsx', 'diagram-kit.css', 'diagramKit.js', 'diagramKit.test.js'] },
   { pin: 'web/src/gateway-trace/gateway-trace.sha256', dir: 'web/src/gateway-trace', files: ['GatewayTrace.jsx', 'gateway-trace.css', 'gateway-trace.test.jsx'], server: { 'gatewayTrace.js': 'server/src/gatewayTrace.js' } },
   { pin: 'web/src/mode-modal/mode-modal.sha256', dir: 'web/src/mode-modal', files: ['ModeModal.jsx', 'mode-modal.css'] },
   { pin: 'web/src/components/JsonPane.sha256', dir: 'web/src/components', files: ['JsonPane.jsx'] },
   { pin: 'server/src/shelfLink.sha256', dir: 'server/src', files: ['shelfLink.js'] }, // shared/shelf-link-server (the header's Shelf link is TopMenu's own `shelf` prop)
-  { pin: 'web/src/error-boundary/error-boundary.sha256', dir: 'web/src/error-boundary', files: ['ErrorBoundary.jsx'] }, // shared/error-boundary (Beat needs it); this kit has no upstream pin, so the lab keeps its own
+  { pin: 'web/src/error-boundary/error-boundary.sha256', dir: 'web/src/error-boundary', files: ['ErrorBoundary.jsx'] }, // shared/error-boundary (Beat needs it)
 ];
 
 // The agent-run kit (final UI standard): each pin is the shared package's own file, every line `<hash>  <path relative to the folder>`.

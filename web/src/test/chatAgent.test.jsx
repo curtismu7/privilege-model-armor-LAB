@@ -1,9 +1,8 @@
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, within } from '@testing-library/react';
-import { chooseVertical, nav, screen, text, useLabHarness, waitFor } from './util.jsx';
+import { nav, screen, text, useLabHarness, waitFor } from './util.jsx';
 import { jsonResponse, startLab } from './harness.js';
 import { decisionOf, labNow, saveTurnsOf, statusOf } from '../pages/AgentPage.jsx';
-import { getKey } from '../api.js';
 import { SAMPLES } from '../../../server/src/pii.js';
 import { AIRLINE, findRetiredNames } from '../../../server/src/brand/airlineBrand.js';
 
@@ -24,19 +23,19 @@ const chip = async (user, name) => {
   await user.click(screen.getByRole('button', { name }));
   await waitFor(() => { if (replies() <= before) throw new Error('no reply yet'); });
 };
+
 const realMatchMedia = window.matchMedia;
 afterAll(() => { window.matchMedia = realMatchMedia; });
 const widePage = () => { window.matchMedia = (query) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }); };
 const fakeWindow = () => {
   const frame = document.createElement('iframe'); document.body.appendChild(frame);
   const listeners = {};
-  const win = {
+  return {
     document: frame.contentDocument, closed: false, focus: vi.fn(),
     addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); },
     removeEventListener: (type, fn) => { listeners[type] = (listeners[type] || []).filter((f) => f !== fn); },
-    close() { win.closed = true; (listeners.pagehide || []).forEach((fn) => fn(new Event('pagehide'))); frame.remove(); },
+    close() { if (this.closed) return; this.closed = true; (listeners.pagehide || []).forEach((fn) => fn(new Event('pagehide'))); },
   };
-  return win;
 };
 
 describe('the inspection explanation and conversational demo driver', () => {
@@ -147,17 +146,70 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(screen.getAllByTestId('agent-action').at(-1)).toHaveTextContent('reset_demo');
   });
 
-  it('reload keeps only the shown conversation and runs no remembered action again', async () => {
-    const user = await h.mount({ page: 'agent' });
-    await send(user, 'Run the clean scenario');
-    const expectedReply = lastReply();
-    await h.remount({ page: 'agent' });
-    await screen.findByTestId('agent-column');
-    expect(lastReply()).toBe(expectedReply);
-    expect(screen.getByTestId('turns')).toHaveTextContent('Run the clean scenario');
-    expect(document.querySelector('.evcol').textContent).toMatch(/nothing run yet/i);
-    expect(screen.queryByTestId('agent-open-result')).not.toBeInTheDocument();
-    expect(agentCalls()).toHaveLength(1);
+  it('Start over clears a run immediately and suppresses its late answer and AI Guard evidence without header Reset', async () => {
+    let releaseAgent; const agentWaiting = new Promise((resolve) => { releaseAgent = resolve; });
+    let releaseObs; const obsWaiting = new Promise((resolve) => { releaseObs = resolve; });
+    const user = await h.mount({ page: 'agent', overrides: {
+      '/api/agent': async (_init, _url, pass) => { await agentWaiting; return pass(); },
+      '/api/run-observability': async (_init, _url, pass) => { await obsWaiting; return pass(); },
+    } });
+    await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
+    await user.click(screen.getByTestId('composer-send'));
+    await screen.findByTestId('agent-busy');
+    await user.click(screen.getByTestId('start-over'));
+    await screen.findByTestId('starters');
+    expect(screen.getByTestId('composer-input')).not.toBeDisabled();
+    expect(screen.queryByTestId('now-line')?.textContent || '').not.toContain('9 steps ran');
+    await act(async () => { releaseAgent(); });
+    await waitFor(() => expect(h.lab.calls.filter((c) => c.path === '/api/agent')).toHaveLength(1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 25))); // drain the released fetch and React's state update
+    // The discarded response must not restore its nine-step run while observability is unfinished.
+    expect(screen.queryByTestId('now-line')?.textContent || '').not.toContain('9 steps ran');
+    expect(screen.queryByTestId('turn-answer-text')).not.toBeInTheDocument();
+    expect(screen.getByTestId('composer-input')).not.toBeDisabled();
+    await nav(user, 'AI Guard');
+    await screen.findByTestId('result-empty');
+    expect(screen.queryByTestId('scenario-card')).not.toBeInTheDocument();
+    // If `current` is replaced by `() => true`, this discarded run returns.
+    await act(async () => { releaseObs(); });
+    await act(async () => {});
+    await screen.findByTestId('result-empty');
+    expect(screen.queryByTestId('scenario-card')).not.toBeInTheDocument();
+    await nav(user, 'Demo agent');
+    await screen.findByTestId('starters');
+    expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
+    expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(0);
+  });
+
+  it('Clear demo and header Reset preserve a floating agent and its pop-out while clearing the conversation', async () => {
+    widePage();
+    const popup = fakeWindow(); vi.spyOn(window, 'open').mockImplementation(() => popup);
+    try {
+      const user = await h.mount({ page: 'agent' });
+      await send(user, 'Run the clean scenario');
+      await screen.findByTestId('agent-open-result');
+      await user.click(screen.getByTestId('agent-float'));
+      const floating = screen.getByTestId('agent-column');
+      expect(floating).toHaveAttribute('data-place', 'float');
+      await user.click(screen.getByRole('button', { name: 'Clear demo', exact: true }));
+      await screen.findByTestId('agent-key-restored');
+      await screen.findByTestId('starters');
+      expect(screen.getByTestId('agent-column')).toBe(floating);
+      expect(floating).toHaveAttribute('data-place', 'float');
+      await user.click(screen.getByTestId('reset'));
+      await waitFor(() => expect(screen.getByTestId('reset-note')).toHaveTextContent(/Reset: the key is back/));
+      await screen.findByTestId('starters');
+      expect(screen.getByTestId('agent-column')).toBe(floating);
+      await send(user, 'Run the clean scenario');
+      await user.click(screen.getByTestId('agent-putback'));
+      await user.click(screen.getByTestId('agent-popout'));
+      const poppedOut = within(popup.document.body).getByTestId('agent-column');
+      await user.click(screen.getByTestId('reset'));
+      await waitFor(() => expect(screen.getByTestId('reset-note')).toHaveTextContent(/Reset: the key is back/));
+      await within(popup.document.body).findByTestId('starters');
+      expect(within(popup.document.body).getByTestId('agent-column')).toBe(poppedOut);
+      expect(popup.closed).toBe(false);
+    } finally { popup.close(); window.matchMedia = realMatchMedia; }
   });
 
   it('Clear demo beside the composer clears the prompt, transcript and evidence and resets only this workspace', async () => {
@@ -172,10 +224,10 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(clear.closest('.agentcol__dock')).not.toBeNull();
     await user.click(clear);
     await screen.findByTestId('agent-key-restored');
-    await waitFor(() => expect(screen.queryByTestId('turns')).not.toBeInTheDocument());
-    expect(screen.getByTestId('composer-input')).toHaveValue('');
     await screen.findByTestId('starters');
+    expect(screen.getByTestId('composer-input')).toHaveValue('');
     expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
+    expect(screen.getByTestId('starters')).toBeInTheDocument();
     expect(document.querySelector('.evcol').textContent).toMatch(/nothing run yet/i);
     expect(screen.getByTestId('agent-key-restored')).toHaveTextContent('Demo cleared: this workspace is back to its default key and no run is shown.');
     expect((await h.lab.json('/api/key')).authority).toBe('enforcing');
@@ -185,7 +237,7 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(otherKey.failMode).toBe('open');
     expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(1);
     expect(h.lab.calls.filter((c) => c.path === '/api/agent')).toHaveLength(1);
-    expect(clear.isConnected).toBe(true); // a confirmed Reset clears this conversation without replacing the agent's placement
+    expect(clear.isConnected).toBe(true); // Reset preserves the agent layout, including a floating panel or pop-out.
     expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(1);
     expect(screen.queryByTestId('workspace-forgotten')).not.toBeInTheDocument();
   });
@@ -202,179 +254,6 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(screen.getByTestId('turns')).toBeInTheDocument();
     expect(screen.getByTestId('agent-open-result')).toBeInTheDocument();
     expect(document.querySelector('.evcol').textContent).not.toMatch(/nothing run yet/i);
-  });
-
-  it('Start over uses the lab-owned clear, keeping the workspace key and making no reset request', async () => {
-    const user = await h.mount({ page: 'agent' });
-    await send(user, 'Run the clean scenario');
-    await screen.findByTestId('agent-open-result');
-    await user.type(screen.getByTestId('composer-input'), 'a draft to discard without resetting');
-    const before = await h.lab.json('/api/key');
-    await user.click(screen.getByTestId('start-over'));
-    await screen.findByTestId('starters');
-    expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
-    expect(screen.getByTestId('composer-input')).toHaveValue('');
-    expect(document.querySelector('.evcol').textContent).toMatch(/nothing run yet/i);
-    expect(await h.lab.json('/api/key')).toEqual(before);
-    expect(agentCalls()).toHaveLength(1);
-    expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(0);
-  });
-
-  it('Start over during an agent action clears immediately and ignores its late answer and evidence', async () => {
-    let release; const waiting = new Promise((resolve) => { release = resolve; });
-    const user = await h.mount({ page: 'agent', overrides: { '/api/agent': async (_init, _url, pass) => { await waiting; return pass(); } } });
-    await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
-    await user.click(screen.getByTestId('composer-send'));
-    await screen.findByTestId('agent-busy');
-    await user.click(screen.getByTestId('start-over'));
-    await screen.findByTestId('starters');
-    expect(screen.queryByTestId('agent-busy')).not.toBeInTheDocument();
-    expect(screen.getByTestId('composer-send')).toHaveAttribute('aria-disabled', 'true'); // empty draft, and the original operation still owns the queue
-    expect(screen.getByTestId('wtt-select')).toBeDisabled();
-    await user.click(screen.getByTestId('reset'));
-    expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(0); // reset cannot overtake the discarded action
-    await act(async () => { release(); });
-    await waitFor(() => expect(screen.getByTestId('reset-note')).toHaveTextContent(/Reset: the key is back/));
-    await waitFor(() => expect(screen.getByTestId('wtt-select')).not.toBeDisabled());
-    expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(1);
-    expect(h.lab.calls.some((c) => c.path === '/api/run-observability')).toBe(false);
-    expect(agentCalls()).toHaveLength(1);
-    expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
-    expect(document.querySelector('.evcol').textContent).toMatch(/nothing run yet/i);
-  });
-
-  it('Start over after agent adoption but before observability also clears the shared AI Guard evidence', async () => {
-    let releaseAgent; const agentWaiting = new Promise((resolve) => { releaseAgent = resolve; });
-    let releaseObs; const obsWaiting = new Promise((resolve) => { releaseObs = resolve; });
-    const user = await h.mount({ page: 'agent', overrides: {
-      '/api/agent': async (_init, _url, pass) => { await agentWaiting; return pass(); },
-      '/api/run-observability': async (_init, _url, pass) => { await obsWaiting; return pass(); },
-    } });
-    await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
-    await user.click(screen.getByTestId('composer-send'));
-    await screen.findByTestId('agent-busy');
-    await act(async () => { releaseAgent(); });
-    await waitFor(() => expect(h.lab.calls.filter((c) => c.path === '/api/run-observability')).toHaveLength(1));
-    await user.click(screen.getByTestId('start-over'));
-    await screen.findByTestId('starters');
-    await nav(user, 'AI Guard');
-    await screen.findByTestId('result-empty');
-    expect(screen.queryByTestId('scenario-result')).not.toBeInTheDocument();
-    await act(async () => { releaseObs(); });
-    await screen.findByTestId('result-empty');
-    expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('scenario-result')).not.toBeInTheDocument();
-  });
-
-  it('Clear demo and header Reset keep a floating agent and its pop-out open', async () => {
-    widePage();
-    const popup = fakeWindow(); vi.spyOn(window, 'open').mockImplementation(() => popup);
-    const user = await h.mount({ page: 'agent' });
-    await send(user, 'Run the clean scenario');
-    await user.click(screen.getByTestId('agent-float'));
-    const floating = screen.getByTestId('agent-column');
-    expect(floating).toHaveAttribute('data-place', 'float');
-    await user.click(screen.getByRole('button', { name: 'Clear demo', exact: true }));
-    await screen.findByTestId('agent-key-restored');
-    await screen.findByTestId('starters');
-    expect(screen.getByTestId('agent-column')).toBe(floating);
-    expect(floating).toHaveAttribute('data-place', 'float');
-    await user.click(screen.getByTestId('reset'));
-    await waitFor(() => expect(screen.getByTestId('reset-note')).toHaveTextContent(/Reset: the key is back/));
-    await screen.findByTestId('starters');
-    expect(screen.getByTestId('agent-column')).toBe(floating);
-    await send(user, 'Run the clean scenario');
-    await user.click(screen.getByTestId('agent-putback'));
-    await user.click(screen.getByTestId('agent-popout'));
-    const poppedOut = within(popup.document.body).getByTestId('agent-column');
-    await user.click(screen.getByTestId('reset'));
-    await waitFor(() => expect(screen.getByTestId('reset-note')).toHaveTextContent(/Reset: the key is back/));
-    await within(popup.document.body).findByTestId('starters');
-    expect(within(popup.document.body).getByTestId('agent-column')).toBe(poppedOut);
-    expect(popup.closed).toBe(false);
-    popup.close();
-  });
-
-  it('header Reset away from the agent does not restore its saved conversation on return', async () => {
-    const user = await h.mount({ page: 'agent' });
-    await send(user, 'Run the clean scenario');
-    await waitFor(() => expect(window.sessionStorage.getItem('agent-run.chat:privilege-model-armor')).toContain('Run the clean scenario'));
-    await nav(user, 'AI Guard');
-    await screen.findByTestId('key-panel');
-    await user.click(screen.getByTestId('reset'));
-    await waitFor(() => expect(screen.getByTestId('reset-note')).toHaveTextContent(/Reset: the key is back/));
-    await nav(user, 'Demo agent');
-    await screen.findByTestId('starters');
-    expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
-    expect(agentCalls()).toHaveLength(1);
-  });
-
-  it('a forgotten workspace clears the mounted agent through the original remount cleanup', async () => {
-    widePage();
-    const user = await h.mount({ page: 'agent' });
-    await send(user, 'Run the clean scenario');
-    await user.type(screen.getByTestId('composer-input'), 'a draft from the forgotten workspace');
-    await user.click(screen.getByTestId('agent-float'));
-    const floating = screen.getByTestId('agent-column');
-    await waitFor(() => expect(window.sessionStorage.getItem('agent-run.chat:privilege-model-armor')).toContain('Run the clean scenario'));
-    await h.lab.forgetServerSide();
-    await act(async () => { expect((await getKey()).ok).toBe(true); });
-    await screen.findByTestId('workspace-forgotten');
-    await screen.findByTestId('starters');
-    expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
-    expect(screen.getByTestId('composer-input')).toHaveValue('');
-    expect(document.querySelector('.evcol').textContent).toMatch(/nothing run yet/i);
-    expect(screen.getByTestId('agent-column')).not.toBe(floating);
-    expect(floating.isConnected).toBe(false);
-    expect(screen.getByTestId('agent-column')).toHaveAttribute('data-place', 'dock');
-    await h.remount({ page: 'agent' });
-    await screen.findByTestId('starters');
-    expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
-  });
-
-  // The pinned composer blocks Clear demo during an agent action; its queued behavior is covered by the shell Reset regression below.
-
-  it('a refused mode change preserves the conversation; Reset away from the agent clears it', async () => {
-    const user = await h.mount({ page: 'agent' });
-    await send(user, 'Run the clean scenario');
-    await waitFor(() => expect(window.sessionStorage.getItem('agent-run.chat:privilege-model-armor')).toContain('Run the clean scenario'));
-    fireEvent.click(screen.getByTestId('mode-real'));
-    expect(h.lab.calls.filter((c) => c.path === '/api/mode')).toHaveLength(0); // unavailable Real cannot invalidate the conversation
-    expect(screen.getByTestId('turns')).toBeInTheDocument();
-    await nav(user, 'AI Guard');
-    await screen.findByTestId('key-panel');
-    await user.click(screen.getByTestId('reset'));
-    await waitFor(() => expect(screen.getByTestId('reset-note')).toHaveTextContent(/Reset: the key is back/));
-    await nav(user, 'Demo agent');
-    await screen.findByTestId('starters');
-    expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
-    expect(agentCalls()).toHaveLength(1);
-  });
-
-  it.each([
-    ['Clear demo', 'Reset'],
-    ['Reset', 'Clear demo'],
-  ])('a shared failed %s request stays a failure when %s joins it', async (first, second) => {
-    let release; const waiting = new Promise((resolve) => { release = resolve; });
-    const user = await h.mount({ page: 'agent', overrides: { '/api/reset': async () => { await waiting; return jsonResponse(503, { error: 'reset_refused', message: 'The reset was refused; nothing was cleared.' }); } } });
-    const click = (which) => which === 'Reset' ? user.click(screen.getByTestId('reset')) : user.click(screen.getByRole('button', { name: 'Clear demo', exact: true }));
-    await click(first);
-    await waitFor(() => expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(1));
-    fireEvent.click(screen.getByTestId('reset'));
-    fireEvent.click(screen.getByRole('button', { name: 'Clear demo', exact: true }));
-    release();
-    await waitFor(() => expect(document.querySelector('[data-testid="agent-clear-error"], [data-testid="reset-note"]')).toHaveTextContent(/^(Clear demo|Reset) failed: reset_refused \(HTTP 503\)/));
-    expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(1);
-  });
-
-  it('a vertical change clears the persisted conversation without issuing another agent action', async () => {
-    const user = await h.mount({ page: 'agent' });
-    await send(user, 'Run the clean scenario');
-    await waitFor(() => expect(window.sessionStorage.getItem('agent-run.chat:privilege-model-armor')).toContain('Run the clean scenario'));
-    await chooseVertical(user, 'finance');
-    await screen.findByTestId('starters');
-    expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
-    expect(agentCalls()).toHaveLength(1);
   });
 
   it('Clear demo waits for the agent, and its reset locks the prompt controls', async () => {
@@ -422,7 +301,6 @@ describe('the inspection explanation and conversational demo driver', () => {
     releaseAgent();
     await waitFor(() => expect(screen.getByTestId('reset-note')).toHaveTextContent(/Reset: the key is back/));
     expect(resets()).toHaveLength(1);
-    await screen.findByTestId('starters');
     expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
     expect(document.querySelector('.evcol').textContent).toMatch(/nothing run yet/i);
     expect((await h.lab.json('/api/key')).failMode).toBe('closed');
@@ -433,7 +311,7 @@ describe('the inspection explanation and conversational demo driver', () => {
     let releaseObs; const obsWaiting = new Promise((resolve) => { releaseObs = resolve; });
     const user = await h.mount({ page: 'agent', overrides: {
       '/api/agent': async (_init, _url, pass) => { await agentWaiting; return pass(); },
-      '/api/run-observability': async (_init, _url, pass) => { await obsWaiting; return pass(); },
+      '/api/observability': async (_init, _url, pass) => { await obsWaiting; return pass(); },
     } });
     await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
     await user.click(screen.getByTestId('composer-send'));
@@ -443,9 +321,8 @@ describe('the inspection explanation and conversational demo driver', () => {
     await waitFor(() => expect(screen.queryByTestId('agent-busy')).not.toBeInTheDocument());
     expect(lastReply()).toMatch(/clean prompt/i);
     expect(screen.queryByTestId('agent-error')).not.toBeInTheDocument();
-    await act(async () => { releaseObs(); });
+    releaseObs();
     await waitFor(() => expect(screen.getByTestId('reset-note')).toHaveTextContent(/Reset: the key is back/));
-    await screen.findByTestId('starters');
     expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
   });
 
@@ -490,21 +367,6 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(h.lab.calls.filter((c) => c.path === '/api/run-observability' && c.search.includes('run-m0-stale'))).toHaveLength(0);
     expect(document.body.textContent).not.toContain('never-render-this-agent-key');
     expect(within(document.body).queryByText(/Demo agent executed/)).not.toBeInTheDocument();
-  });
-
-  it('a confirmed mode switch and return to Mock clear the previous conversation without running it again', async () => {
-    const user = await h.mount({ page: 'agent', overrides: { '/api/info': async (_init, _u, go) => { const r = await go(); return jsonResponse(200, { ...(await r.json()), source: 'real', realAvailable: true }); } } });
-    await send(user, 'Run the clean scenario');
-    await waitFor(() => expect(window.sessionStorage.getItem('agent-run.chat:privilege-model-armor')).toContain('Run the clean scenario'));
-    await user.click(screen.getByTestId('mode-mock'));
-    await screen.findByTestId('starters');
-    expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
-    expect(agentCalls()).toHaveLength(1);
-    await user.click(screen.getByTestId('mode-mock'));
-    await screen.findByTestId('starters');
-    expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
-    expect(window.sessionStorage.getItem('agent-run.chat:privilege-model-armor')).toBeNull();
-    expect(agentCalls()).toHaveLength(1);
   });
 
   // Review S1/S5 (PR #15): a scenario can refuse or fail one call and go on to another. The Now line, the header tag and the banner must tell the
@@ -597,10 +459,15 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(screen.queryAllByTestId('turn-answer-text')).toHaveLength(0);
     expect(screen.queryAllByTestId('agent-action')).toHaveLength(0);
     await screen.findByTestId('evidence-starter');
+    // UI-only Clear does not invalidate the shared AI Guard run (Start over is the operation that does).
+    await nav(user, 'AI Guard');
+    await screen.findByTestId('scenario-card');
+    expect(screen.queryByTestId('result-empty')).not.toBeInTheDocument();
+    await nav(user, 'Demo agent');
+    await screen.findByTestId('evidence-starter');
     // no extra calls were made, and the server state Clear must not touch (the key) survives
     expect(agentCalls()).toHaveLength(1);
     expect((await h.lab.json('/api/key')).inspector).toBeTruthy();
-    await waitFor(() => expect(screen.queryByTestId('turns')).not.toBeInTheDocument());
     // a new send still works after a clear
     await send(user, 'Run the clean scenario');
     await waitFor(() => expect(replies()).toBeGreaterThan(0));

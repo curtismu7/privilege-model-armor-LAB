@@ -6,7 +6,7 @@ import { SCENARIOS } from "../../../server/src/scenarios.js";
 import { rawDiagram } from "../../../server/src/diagramData.js";
 import { UNVERIFIED, SOURCED, LAB_MODEL, NOT_CLAIMED } from "../../../server/src/data.js";
 import { jsonResponse } from "./harness.js";
-import { chooseVertical, nav, screen, text, useLabHarness, waitFor, within } from "./util.jsx";
+import { nav, screen, text, useLabHarness, waitFor, within } from "./util.jsx";
 
 const h = useLabHarness();
 
@@ -23,7 +23,7 @@ describe("Stories and talk track", () => {
     expect(text("stories-for")).toContain(VERTICALS.airlines.cast.castBrand);
     expect(within(screen.getByTestId("talk-general")).getByText("Before you start")).toBeInTheDocument();
     // another vertical changes the words, not the stories
-    await chooseVertical(user, "finance");
+    await user.selectOptions(screen.getByTestId("vertical-select"), "finance");
     await waitFor(() => expect(text("stories-for")).toContain(VERTICALS.finance.cast.castBrand));
     expect(screen.getAllByTestId(/^story-S\d\d$/)).toHaveLength(11);
     expect(document.body.textContent).not.toContain(VERTICALS.airlines.cast.castBrand);

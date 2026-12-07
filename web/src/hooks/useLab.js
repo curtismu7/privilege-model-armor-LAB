@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clearScenarioHash } from "../nav.js";
-import { queueConversationReset } from "../conversationLifecycle.jsx";
 import { markWorkspaceUnused, onWorkspaceForgotten } from "../workspace.js";
 import { getInfo, getObservability, getStory, postGeminiLive, postReset, postRun, postScenario, setMode } from "../api";
 
@@ -10,9 +9,8 @@ const say = (r, what) => r.body?.message || `${what} failed (HTTP ${r.status})`;
  * The lab's one data hook. It holds the info (source, realAvailable, the banner), the story and talk track for the picked vertical, and the last run
  * (so a visitor can leave the AI Guard page and come back to it) with the record the run left behind. The vertical starts as null: the first load sends
  * NO vertical, so the server answers with the configured customer vertical and cast (a default here would turn "none" into "retail" and hide them). `switchMode` is the rule 19 toggle: POST
- * /api/mode with exactly { source }, then every piece of data is loaded again. `epoch` goes up on a switch or a new vertical so a page starts over;
- * a confirmed Reset keeps the epoch so only the agent can preserve its floating or pop-out placement, and advances `conversationEpoch` to clear it.
- * Forget/mode/vertical invalidation still uses `epoch`, so those paths retain their existing remount semantics.
+ * /api/mode with exactly { source }, then every piece of data is loaded again. `epoch` goes up on a switch, a Reset or a new vertical so a page starts over.
+ * A confirmed Reset also advances `conversationEpoch`: the agent clears its conversation without remounting its floating or pop-out placement.
  */
 export default function useLab() {
   const [vertical, setVerticalState] = useState(null);
@@ -33,6 +31,7 @@ export default function useLab() {
   const blankObs = useCallback(() => { setObs(null); setObsRunId(null); }, []);
   const [forgotten, setForgotten] = useState(false); // the server forgot this tab's workspace (see workspace.js)
   const [epoch, setEpoch] = useState(0);
+  // A mode, vertical or workspace invalidation remounts the agent; confirmed Reset preserves its placement.
   const [invalidationEpoch, setInvalidationEpoch] = useState(0);
   const [conversationEpoch, setConversationEpoch] = useState(0);
   const lastRef = useRef(null); // lets the eviction callback distinguish the discarded previous run from a still-running request
@@ -57,15 +56,15 @@ export default function useLab() {
   // The server made a new lab for an id this tab had already used: discard older evidence and reload the defaults. A run whose own answer discovers
   // the eviction keeps its fresh result, even when that answer arrives after the reload; any other old result is dropped by the response guard below.
   // Subscribed once: the handler reads the vertical through a ref, so switching verticals does not tear the subscription down and put it back.
-  useEffect(() => onWorkspaceForgotten(() => { clearScenarioHash(); queueConversationReset(); setForgotten(true); setLast(null); lastRef.current = null; blankObs(); setEpoch((n) => n + 1); setInvalidationEpoch((n) => n + 1); setConversationEpoch((n) => n + 1); load(verticalRef.current ?? undefined); }), [load, blankObs]);
-  const setVertical = useCallback((v) => { clearScenarioHash(); queueConversationReset(); blankObs(); setVerticalState(v); setEpoch((n) => n + 1); setInvalidationEpoch((n) => n + 1); load(v); }, [load, blankObs]);
+  useEffect(() => onWorkspaceForgotten(() => { clearScenarioHash(); setForgotten(true); setLast(null); lastRef.current = null; blankObs(); setEpoch((n) => n + 1); setInvalidationEpoch((n) => n + 1); load(verticalRef.current ?? undefined); }), [load, blankObs]);
+  const setVertical = useCallback((v) => { clearScenarioHash(); blankObs(); setVerticalState(v); setEpoch((n) => n + 1); setInvalidationEpoch((n) => n + 1); load(v); }, [load, blankObs]);
 
   // Rule 19: the server decides. A 409 (Real not available) is shown as the server worded it; nothing else changes.
   const switchMode = useCallback(async (source) => {
     if (source === info?.source) return { ok: true, unchanged: true }; // pressing the mode that is already active changes nothing: no request, no reload, no lost run
     const r = await setMode(source);
     if (!r.ok) { setModeError(r.body?.message || `The mode did not change (HTTP ${r.status})`); return { ok: false, message: r.body?.message }; }
-    clearScenarioHash(); queueConversationReset(); setModeError(null); clearEvidence(); setBusy(false); setEpoch((n) => n + 1); setInvalidationEpoch((n) => n + 1);
+    clearScenarioHash(); setModeError(null); clearEvidence(); setBusy(false); setEpoch((n) => n + 1); setInvalidationEpoch((n) => n + 1);
     await load(vertical ?? undefined);
     return { ok: true };
   }, [load, vertical, info, clearEvidence]);
@@ -160,15 +159,13 @@ export default function useLab() {
     // Shell Reset remains available during a run, but waits behind the server-side action. A late action cannot overtake it.
     // Clear locks through composer.running. Repeated activation of the same entry point shares one request: only one POST /reset.
     const pending = resetRef.current;
-    if (pending) { const result = await pending; return !result.ok || result.reason === reason ? result : { ...result, reason, duplicate: true }; }
+    if (pending) { const result = await pending; return result.reason === reason ? result : { ...result, reason, duplicate: true }; }
     setForgotten(false); startWork();
     const operation = enqueue(async () => {
       const r = await postReset();
       if (!r.ok) return { ok: false, reason, status: r.status, error: r.body?.error || "reset_failed", message: r.body?.message || `Reset failed (HTTP ${r.status}).` };
       markWorkspaceUnused(); // only a confirmed reset makes this tab's next workspace deliberately fresh
       clearScenarioHash(); // the address may still name a scenario: Reset takes it out, so the page that opens again does not run it again
-      // Clear saved shown text even when AgentPage is not mounted; its resume hook must not bring it back on return.
-      queueConversationReset();
       setForgotten(false); clearEvidence(); setEpoch((n) => n + 1); setConversationEpoch((n) => n + 1);
       void load(vertical ?? undefined); // a supplemental load gets its own named error; it cannot delay or reverse a confirmed reset result
       return { ok: true, reason };

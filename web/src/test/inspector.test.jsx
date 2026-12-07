@@ -6,7 +6,7 @@ import { validateConfig } from "../../../server/src/customer.js";
 import { WORKSPACE_ID, fallbackCrypto } from "../workspace.js";
 import { shortcutTarget } from "../nav.js";
 import { jsonResponse } from "./harness.js";
-import { chooseVertical, nav, screen, text, useLabHarness, waitFor, within } from "./util.jsx";
+import { nav, screen, text, useLabHarness, waitFor, within } from "./util.jsx";
 
 const h = useLabHarness();
 const CHIP = { passed: "PASSED", blocked: "BLOCKED", error: "NAMED ERROR" };
@@ -245,13 +245,12 @@ describe("Reset, the address and the first load", () => {
   });
 
   it("the first story load sends NO vertical, so the configured customer vertical and cast reach the page", async () => {
-    const user = await h.mount({ customer: validateConfig({ vertical: "health", cast: { brand: "Test Brand Co" } }), page: "stories" });
+    await h.mount({ customer: validateConfig({ vertical: "health", cast: { brand: "Test Brand Co" } }), page: "stories" });
     await screen.findByTestId("story-grid");
     const first = h.lab.calls.find((c) => c.path === "/api/story");
     expect(first.search).toBe("");
     expect(text("stories-for")).toContain("Test Brand Co");
-    await user.click(screen.getByTestId("view-menu"));
-    expect(screen.getByTestId("view-vertical-health")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("vertical-select")).toHaveValue("health");
     expect(h.lab.calls.find((c) => c.path === "/api/diagram")?.search ?? "").not.toMatch(/vertical=retail/);
   });
 });
@@ -289,7 +288,7 @@ describe("mode switch, vertical change and the address", () => {
     const user = await h.mount();
     await user.click(await screen.findByTestId("scenario-clean-prompt-passes"));
     await screen.findByTestId("verdict");
-    await chooseVertical(user, "finance");
+    await user.selectOptions(screen.getByTestId("vertical-select"), "finance");
     await waitFor(() => expect(window.location.hash).toBe("#inspector"));
     await screen.findByTestId("scenarios");
     expect(h.lab.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/scenario/"))).toHaveLength(1);

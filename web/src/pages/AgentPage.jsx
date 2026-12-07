@@ -9,7 +9,6 @@ import AgentColumn from "../agent-run/AgentColumn.jsx";
 import EvidenceColumn from "../agent-run/EvidenceColumn.jsx";
 import AgentRunLayout from "../agent-run/AgentRunLayout.jsx";
 import useRevealedHops from "../agent-run/useRevealedHops.js";
-import useChatResume, { AGENT_LAB_ID } from "../conversationLifecycle.jsx";
 import { nowOf } from "../agent-run/nowLine.js";
 import { txt } from "../evidence/lanes";
 import { governanceOf } from "../agent-run/governance.js";
@@ -173,11 +172,6 @@ export default function AgentPage({ lab, onClear, conversationEpoch = 0 }) {
   const lane = lab.info.realLanes?.agent;
   const cast = lab.story?.cast;
   const [scenarios, setScenarios] = useState([]);
-  useChatResume({
-    labId: AGENT_LAB_ID, turns, setTurns, mode: lab.source, modeKnown: Boolean(lab.info),
-    // Restoring is UI-only: only bounded shown text is kept; no action is run again and old evidence is not invented.
-    textOf: (t) => t.text || visible(t.answer?.assistantText || t.answer?.message || ""),
-  });
   useEffect(() => { let on = true; getScenarios().then((r) => { if (on && r.ok) setScenarios(r.body.scenarios || []); }).catch(() => {}); return () => { on = false; }; }, []);
   const live = useRevealedHops({ hops: run.hops, runKey: run.key });
   useEffect(() => { if (live.last) setSelected(live.last.n); }, [live.revealed, run.key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -229,6 +223,12 @@ export default function AgentPage({ lab, onClear, conversationEpoch = 0 }) {
     setDraft(""); setTurns([]); setSelected(null); setBusy(false);
     setRun({ hops: [], key: ++runKeyRef.current }); // a fresh key: the reveal plays from empty
   };
+  const clearChat = () => {
+    if (busy || lab.busy) return;
+    // UI-only: unlike Start over this must not invalidate the shared AI Guard run.
+    setDraft(""); setTurns([]); setSelected(null);
+    setRun({ hops: [], key: ++runKeyRef.current });
+  };
   const previousEpoch = useRef(conversationEpoch);
   useLayoutEffect(() => {
     if (previousEpoch.current === conversationEpoch) return;
@@ -251,23 +251,19 @@ export default function AgentPage({ lab, onClear, conversationEpoch = 0 }) {
   const turnsForColumn = turns.map((t) => {
     if (t.working) return { id: t.id, you: t.you, working: true, workingNode: <p className="muted" role="status" data-testid="agent-busy">Preparing the response and applying validated actions… Send and the prompts wait while this request runs.</p> };
     const steps = t.key === run.key ? live.shown : t.hops;
-    // A restored turn is shown text only: no answer or old evidence is fabricated, and no action runs again.
-    if (t.restored) return { ...t, who: "Demo agent", steps: [] };
     const said = visible(t.answer.assistantText || t.answer.message || "The agent returned no explanation.");
     // A request refused before anything ran (busy, the Real agent lane not configured, a refused proposal) says so in the reply: the chat's Send
     // cannot be disabled in the kit, so the reply and the notice above say why nothing happened.
     const nothing = !t.ok && !t.answer.actions?.length && !/nothing ran/i.test(said);
     const text = t.question ? `${said} Nothing ran: pick a prompt below or name a scenario.` : nothing ? `${said} Nothing ran.` : said;
     return {
-      // The kit's resume contract reads `said` for your words and `ok` for a failed turn's interrupted status.
-      id: t.id, said: t.you, you: visible(t.you), who: "Demo agent", text, ok: t.ok,
-      status: t.status, restored: t.restored,
+      id: t.id, you: visible(t.you), who: "Demo agent", text,
       outcome: t.question ? null : t.ok ? null : "ERROR",
       steps: t.question ? undefined : steps,
       governance: t.hops?.length ? governanceOf(t.hops) : null,
     };
   });
-  const answered = [...turns].reverse().find((t) => !t.working && !t.question && !t.restored);
+  const answered = [...turns].reverse().find((t) => !t.working && !t.question);
   const shownTurn = [...turns].reverse().find((t) => t.hops?.length && !t.working);
   const decision = reached ? decisionOf(shownTurn, run.hops) : null;
   const status = statusOf({ busy, playing: live.playing, decision });
@@ -279,11 +275,11 @@ export default function AgentPage({ lab, onClear, conversationEpoch = 0 }) {
       <div className="agent-lane-line">
         <Chip state={real ? (lane?.available ? "info" : "warn") : "ok"} testId="agent-lane">{real ? `Real language · ${lane?.available ? "configured" : "unavailable"}` : "Mock language · offline rules"}</Chip>
         <span className="muted">{real ? "The configured Real route proposes tool calls; this server validates them. Mock scenarios and teaching-key controls stay simulated. A failed Real route never falls back to Mock." : "A bounded demo driver, not an autonomous agent: Mock reads your words with a small set of fixed rules, not an LLM."}</span>
-        <button type="button" className="agent-clear" data-testid="agent-clear" disabled={busy || lab.busy} title="Empty the message box and the transcript; the key and the evidence on the server stay as they are" onClick={clearConversation}>Clear chat</button>
+        <button type="button" className="agent-clear" data-testid="agent-clear" disabled={busy || lab.busy} title="Empty the message box and the transcript; the key and the evidence on the server stay as they are" onClick={clearChat}>Clear chat</button>
       </div>
       {real && !lane?.available && <p className="notice" data-tone="error" role="alert" data-testid="agent-unavailable">{visible(lane?.reason || "Demo agent Real is not configured.")} No Mock answer will be substituted.</p>}
       <AgentRunLayout
-        labId={AGENT_LAB_ID}
+        labId="privilege-model-armor"
         onStartOver={clearConversation}
         agent={<AgentColumn
           live={live}
