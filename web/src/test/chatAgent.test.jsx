@@ -4,6 +4,7 @@ import { screen, text, useLabHarness, waitFor } from './util.jsx';
 import { jsonResponse, startLab } from './harness.js';
 import { decisionOf, labNow, saveTurnsOf, statusOf } from '../pages/AgentPage.jsx';
 import { SAMPLES } from '../../../server/src/pii.js';
+import { AIRLINE, findRetiredNames } from '../../../server/src/brand/airlineBrand.js';
 
 const h = useLabHarness();
 const agentCalls = () => h.lab.calls.filter((c) => c.path === '/api/agent');
@@ -38,7 +39,8 @@ describe('the inspection explanation and conversational demo driver', () => {
     await screen.findByTestId('agent-run');
     expect(within(screen.getByRole('navigation', { name: 'Lab sections' })).getByRole('link', { current: 'page' })).toHaveTextContent(/Demo agent/);
     expect(window.location.hash).not.toMatch(/inspector/);
-    expect(document.body.textContent).toMatch(/Ask me about Model Armor on AirGuard Airlines's LLM key/);
+    expect(document.body.textContent).toContain(`Ask me about Model Armor on ${AIRLINE.name}'s LLM key`);
+    expect(findRetiredNames(document.body.innerHTML)).toEqual([]);
     expect(document.body.textContent, 'below 900px the evidence is above the chat, not on the right').not.toMatch(/on the right/);
     expect(screen.getByRole('button', { name: 'Block an injection' })).toBeInTheDocument();
     expect(screen.getByTestId('wtt-select')).toBeInTheDocument();

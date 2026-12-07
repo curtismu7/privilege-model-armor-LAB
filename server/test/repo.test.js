@@ -69,7 +69,7 @@ test('the only dependency is express, and the package says Node 26', () => {
   assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'web/package.json'), 'utf8')).dependencies).sort(), ['@xyflow/react', 'motion', 'react', 'react-dom']);
   // motion is pinned exactly: the vendored shared agent-run Flow view animates through diagram-kit/animation (final UI standard §4.6, vetted there).
   assert.equal(JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'web/package.json'), 'utf8')).dependencies.motion, '14.14.0');
-  assert.equal(/node --test test\/\*\.test\.js$/.test(server.scripts.test), true, 'a glob, never a directory');
+  assert.equal(/node --test test\/\*\.test\.js src\/brand\/\*\.test\.mjs$/.test(server.scripts.test), true, 'a glob, never a directory; include the copied brand test');
 });
 
 test('the fork carries none of the source lab\'s identity, apart from the honest "Fork of" line', () => {
