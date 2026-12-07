@@ -76,3 +76,7 @@ The rest of the ship checklist (owner-gated): the shelf registry entry, the lab-
 
 ## Observability
 Nothing here is logged by a product. The run log and the gateway log are in memory and cleared by Reset (per workspace); each run says what it left behind (log entries, tokens spent, model requests). Rule 27: every run also writes one line per decision to **stdout** (`docker logs`): `<time> privilege-model-armor-lab decision step= actor= result=passed|stopped|unclear run=`, never a prompt or a finding's text, and the page's "What this run left behind" lists the same events as simulated rows (time = when the lab computed it). A collector could ship the stdout lines to a log index; this lab does not, and it reads no log. Whether the AI Gateway (PingOne Privilege) logs an AI Guard provider's finding, and how, is UNVERIFIED.
+
+## Third-party notices
+
+The shared Topology view uses elkjs (EPL-2.0). See `THIRD-PARTY-NOTICES.txt`.

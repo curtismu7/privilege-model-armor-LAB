@@ -161,7 +161,7 @@ export default function App() {
         {!presenter && <div className="page-head"><p className="head__intro" data-testid="head-intro">{page === "inspector" && story?.cast?.castBrand ? `${visible(story.cast.castBrand)} runs ${visible(story.cast.castApp)} through one LLM key. ${PAGE_INTRO.inspector}` : typeof PAGE_INTRO[page] === "function" ? PAGE_INTRO[page](story?.cast) : PAGE_INTRO[page]}</p></div>}
         {presenter && <PresenterSay say={say} heading={null} />}
         <div id={`panel-${page}`}>
-          {lab.error && !story ? null : !story || !info ? <p className="muted" role="status">Loading...</p> : <View key={`${page}-${lab.epoch}`} lab={lab} onClear={page === "agent" ? () => reset("agent-clear") : undefined} />}
+          {lab.error && !story ? null : !story || !info ? <p className="muted" role="status">Loading...</p> : <View key={page === "agent" ? `${page}-${lab.invalidationEpoch}` : `${page}-${lab.epoch}`} lab={lab} onClear={page === "agent" ? () => reset("agent-clear") : undefined} conversationEpoch={page === "agent" ? lab.conversationEpoch : undefined} />}
         </div>
       </main>
       <ModeModal mode={info ? source : null} lines={MODE_LINES} storageKey="pma-mode" />

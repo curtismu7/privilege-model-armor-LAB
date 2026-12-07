@@ -19,6 +19,7 @@ COPY server/src server/src
 COPY server/diagrams server/diagrams
 COPY docs/talk-track.md docs/talk-track.md
 COPY --from=build /app/web/dist web/dist
+COPY THIRD-PARTY-NOTICES.txt ./
 USER node
 EXPOSE 7846
 # Inside the container the server must listen on all interfaces, so PMA_BIND is set here on purpose.

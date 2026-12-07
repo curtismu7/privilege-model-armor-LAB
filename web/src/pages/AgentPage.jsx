@@ -4,7 +4,7 @@
 // question from the agent: nothing ran, so the evidence column keeps the last run. The reply and every hop come from that one request (agentHops.js).
 // What #14's answer card showed (sources, the named error, observed Real HTTP evidence, every action, Open in AI Guard) sits under the evidence, for
 // the newest answer: a turn's `extra` is the kit's approval slot, which this lab never uses.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import AgentColumn from "../agent-run/AgentColumn.jsx";
 import EvidenceColumn from "../agent-run/EvidenceColumn.jsx";
 import AgentRunLayout from "../agent-run/AgentRunLayout.jsx";
@@ -157,7 +157,7 @@ function TurnDetail({ turn, newest, onOpen }) {
   );
 }
 
-export default function AgentPage({ lab, onClear }) {
+export default function AgentPage({ lab, onClear, conversationEpoch = 0 }) {
   const [turns, setTurns] = useState([]);
   const [run, setRun] = useState({ hops: [], key: 0 });
   const [selected, setSelected] = useState(null);
@@ -165,6 +165,9 @@ export default function AgentPage({ lab, onClear }) {
   const [draft, setDraft] = useState(""); // the controlled composer's text: the lab owns it so Clear can empty it
   const idRef = useRef(0);
   const runKeyRef = useRef(0);
+  const generation = useRef(0);
+  const issues = useRef({ runAgent: lab.runAgent, abandonAgent: lab.abandonAgent, adoptAgentResult: lab.adoptAgentResult, reload: lab.reload });
+  issues.current = { runAgent: lab.runAgent, abandonAgent: lab.abandonAgent, adoptAgentResult: lab.adoptAgentResult, reload: lab.reload };
   const real = lab.source === "real";
   const lane = lab.info.realLanes?.agent;
   const cast = lab.story?.cast;
@@ -181,13 +184,17 @@ export default function AgentPage({ lab, onClear }) {
     const text = String(submitted ?? draft).trim();
     if (!text || busy || lab.busy) return;
     const id = ++idRef.current;
+    const mine = generation.current;
+    const current = () => generation.current === mine;
     setBusy(true);
     if (!submitted) setDraft(""); // a typed send empties the box; a picked prompt leaves it alone
     setTurns((t) => [...t, { id, you: text, working: true }]);
     // The response and its evidence adoption are one operation. Shell Reset may be requested now, but cannot be overtaken by this older action.
-    await lab.runAgent(async (ticket) => {
+    // Start over advances only this page's conversation: the server operation still finishes in useLab's queue, but cannot restore its discarded turn.
+    await issues.current.runAgent(async (ticket) => {
       try {
         const r = await postAgent(text);
+        if (!current()) return;
         const answer = r.body?.actions ? r.body : { error: r.body?.error || "agent_unavailable", message: r.body?.message || `The agent did not answer (HTTP ${r.status}).` };
         const hops = Array.isArray(r.body?.hops) ? r.body.hops : [];
         // A request the agent could not read is its question back to you: nothing ran, the last run stays in the evidence.
@@ -196,22 +203,39 @@ export default function AgentPage({ lab, onClear }) {
         if (key) { setRun({ hops, key }); setSelected(null); }
         setTurns((t) => t.map((x) => (x.id === id ? { id, you: text, answer, ok: r.ok, question, hops, key } : x)));
         // The same store and evidence components as an AI Guard run. No duplicate or chat-only evidence.
-        if (r.body?.runId) await lab.adoptAgentResult(r.body, ticket);
+        if (r.body?.runId) await issues.current.adoptAgentResult(r.body, ticket);
+        // Evidence adoption can resolve after Start over; it must not restore the discarded transcript either.
+        if (!current()) return;
         // Only an action the server performed makes the next workspace deliberately fresh. This preserves the reset report
         // for typed and provider-proposed (including compound) resets without excusing a fresh answer on a failed request.
-        if (r.body?.actions?.some((a) => a.tool === "reset_demo" && a.ok)) { markWorkspaceUnused(); await lab.reload(); }
-      } finally { lab.abandonAgent(ticket); setBusy(false); }
+        if (r.body?.actions?.some((a) => a.tool === "reset_demo" && a.ok)) { markWorkspaceUnused(); await issues.current.reload(); }
+      } finally { if (!current()) issues.current.abandonAgent(); setBusy(false); }
     });
   };
 
   // Clear (lab-owned, UI only): empties the composer draft and the transcript, and puts
   // the evidence back to its starter state. Nothing server-side is touched — the key, the
   // last run and the workspace evidence stay exactly as they were (Reset is that job).
-  const clearChat = () => {
-    if (busy || lab.busy) return;
-    setDraft(""); setTurns([]); setSelected(null);
+  // `onStartOver` may pass { generation, story }; it intentionally changes no workspace key.
+  const clearConversation = () => {
+    generation.current += 1;
+    issues.current.abandonAgent(); // Start over wins even when the discarded action has already adopted its run and is awaiting observability.
+    setDraft(""); setTurns([]); setSelected(null); setBusy(false);
     setRun({ hops: [], key: ++runKeyRef.current }); // a fresh key: the reveal plays from empty
   };
+  const clearChat = () => {
+    if (busy || lab.busy) return;
+    // UI-only: unlike Start over this must not invalidate the shared AI Guard run.
+    setDraft(""); setTurns([]); setSelected(null);
+    setRun({ hops: [], key: ++runKeyRef.current });
+  };
+  const previousEpoch = useRef(conversationEpoch);
+  useLayoutEffect(() => {
+    if (previousEpoch.current === conversationEpoch) return;
+    // A confirmed workspace Reset clears the same conversation without replacing AgentRunLayout, its floating panel or its window.
+    previousEpoch.current = conversationEpoch;
+    clearConversation();
+  }, [conversationEpoch]);
 
   const openResult = () => {
     const destination = turns.at(-1)?.answer?.destination || "#inspector";
@@ -245,6 +269,7 @@ export default function AgentPage({ lab, onClear }) {
   const status = statusOf({ busy, playing: live.playing, decision });
   const brand = cast?.castBrand ? visible(cast.castBrand) : null;
 
+  // ui-pattern: allow P9 the pinned AgentColumn supplies Send as this view's one primary, which the static checker cannot expand
   return (
     <div className="stack agent-page">
       <div className="agent-lane-line">
@@ -254,7 +279,10 @@ export default function AgentPage({ lab, onClear }) {
       </div>
       {real && !lane?.available && <p className="notice" data-tone="error" role="alert" data-testid="agent-unavailable">{visible(lane?.reason || "Demo agent Real is not configured.")} No Mock answer will be substituted.</p>}
       <AgentRunLayout
+        labId="privilege-model-armor"
+        onStartOver={clearConversation}
         agent={<AgentColumn
+          live={live}
           agent={{ initials: "DA", name: "Demo agent", actingFor: brand ? `${visible(cast.castApp || "the LLM key")} · ${brand}` : "this lab" }}
           now={labNow(live, decision, shownTurn, run.hops)}
           status={status}

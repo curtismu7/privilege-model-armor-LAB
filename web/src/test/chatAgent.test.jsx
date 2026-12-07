@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { fireEvent, within } from '@testing-library/react';
-import { screen, text, useLabHarness, waitFor } from './util.jsx';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, within } from '@testing-library/react';
+import { nav, screen, text, useLabHarness, waitFor } from './util.jsx';
 import { jsonResponse, startLab } from './harness.js';
 import { decisionOf, labNow, saveTurnsOf, statusOf } from '../pages/AgentPage.jsx';
 import { SAMPLES } from '../../../server/src/pii.js';
@@ -22,6 +22,20 @@ const chip = async (user, name) => {
   const before = replies();
   await user.click(screen.getByRole('button', { name }));
   await waitFor(() => { if (replies() <= before) throw new Error('no reply yet'); });
+};
+
+const realMatchMedia = window.matchMedia;
+afterAll(() => { window.matchMedia = realMatchMedia; });
+const widePage = () => { window.matchMedia = (query) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} }); };
+const fakeWindow = () => {
+  const frame = document.createElement('iframe'); document.body.appendChild(frame);
+  const listeners = {};
+  return {
+    document: frame.contentDocument, closed: false, focus: vi.fn(),
+    addEventListener: (type, fn) => { (listeners[type] ||= []).push(fn); },
+    removeEventListener: (type, fn) => { listeners[type] = (listeners[type] || []).filter((f) => f !== fn); },
+    close() { if (this.closed) return; this.closed = true; (listeners.pagehide || []).forEach((fn) => fn(new Event('pagehide'))); },
+  };
 };
 
 describe('the inspection explanation and conversational demo driver', () => {
@@ -132,6 +146,72 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(screen.getAllByTestId('agent-action').at(-1)).toHaveTextContent('reset_demo');
   });
 
+  it('Start over clears a run immediately and suppresses its late answer and AI Guard evidence without header Reset', async () => {
+    let releaseAgent; const agentWaiting = new Promise((resolve) => { releaseAgent = resolve; });
+    let releaseObs; const obsWaiting = new Promise((resolve) => { releaseObs = resolve; });
+    const user = await h.mount({ page: 'agent', overrides: {
+      '/api/agent': async (_init, _url, pass) => { await agentWaiting; return pass(); },
+      '/api/run-observability': async (_init, _url, pass) => { await obsWaiting; return pass(); },
+    } });
+    await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
+    await user.click(screen.getByTestId('composer-send'));
+    await screen.findByTestId('agent-busy');
+    await user.click(screen.getByTestId('start-over'));
+    await screen.findByTestId('starters');
+    expect(screen.getByTestId('composer-input')).not.toBeDisabled();
+    expect(screen.queryByTestId('now-line')?.textContent || '').not.toContain('9 steps ran');
+    await act(async () => { releaseAgent(); });
+    await waitFor(() => expect(h.lab.calls.filter((c) => c.path === '/api/agent')).toHaveLength(1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 25))); // drain the released fetch and React's state update
+    // The discarded response must not restore its nine-step run while observability is unfinished.
+    expect(screen.queryByTestId('now-line')?.textContent || '').not.toContain('9 steps ran');
+    expect(screen.queryByTestId('turn-answer-text')).not.toBeInTheDocument();
+    expect(screen.getByTestId('composer-input')).not.toBeDisabled();
+    await nav(user, 'AI Guard');
+    await screen.findByTestId('result-empty');
+    expect(screen.queryByTestId('scenario-card')).not.toBeInTheDocument();
+    // If `current` is replaced by `() => true`, this discarded run returns.
+    await act(async () => { releaseObs(); });
+    await act(async () => {});
+    await screen.findByTestId('result-empty');
+    expect(screen.queryByTestId('scenario-card')).not.toBeInTheDocument();
+    await nav(user, 'Demo agent');
+    await screen.findByTestId('starters');
+    expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
+    expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(0);
+  });
+
+  it('Clear demo and header Reset preserve a floating agent and its pop-out while clearing the conversation', async () => {
+    widePage();
+    const popup = fakeWindow(); vi.spyOn(window, 'open').mockImplementation(() => popup);
+    try {
+      const user = await h.mount({ page: 'agent' });
+      await send(user, 'Run the clean scenario');
+      await screen.findByTestId('agent-open-result');
+      await user.click(screen.getByTestId('agent-float'));
+      const floating = screen.getByTestId('agent-column');
+      expect(floating).toHaveAttribute('data-place', 'float');
+      await user.click(screen.getByRole('button', { name: 'Clear demo', exact: true }));
+      await screen.findByTestId('agent-key-restored');
+      await screen.findByTestId('starters');
+      expect(screen.getByTestId('agent-column')).toBe(floating);
+      expect(floating).toHaveAttribute('data-place', 'float');
+      await user.click(screen.getByTestId('reset'));
+      await waitFor(() => expect(screen.getByTestId('reset-note')).toHaveTextContent(/Reset: the key is back/));
+      await screen.findByTestId('starters');
+      expect(screen.getByTestId('agent-column')).toBe(floating);
+      await send(user, 'Run the clean scenario');
+      await user.click(screen.getByTestId('agent-putback'));
+      await user.click(screen.getByTestId('agent-popout'));
+      const poppedOut = within(popup.document.body).getByTestId('agent-column');
+      await user.click(screen.getByTestId('reset'));
+      await waitFor(() => expect(screen.getByTestId('reset-note')).toHaveTextContent(/Reset: the key is back/));
+      await within(popup.document.body).findByTestId('starters');
+      expect(within(popup.document.body).getByTestId('agent-column')).toBe(poppedOut);
+      expect(popup.closed).toBe(false);
+    } finally { popup.close(); window.matchMedia = realMatchMedia; }
+  });
+
   it('Clear demo beside the composer clears the prompt, transcript and evidence and resets only this workspace', async () => {
     const user = await h.mount({ page: 'agent' });
     await send(user, 'Run the clean scenario');
@@ -144,6 +224,7 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(clear.closest('.agentcol__dock')).not.toBeNull();
     await user.click(clear);
     await screen.findByTestId('agent-key-restored');
+    await screen.findByTestId('starters');
     expect(screen.getByTestId('composer-input')).toHaveValue('');
     expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
     expect(screen.getByTestId('starters')).toBeInTheDocument();
@@ -156,7 +237,7 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(otherKey.failMode).toBe('open');
     expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(1);
     expect(h.lab.calls.filter((c) => c.path === '/api/agent')).toHaveLength(1);
-    expect(clear.isConnected).toBe(false); // the remount deliberately discards the old composer and its evidence
+    expect(clear.isConnected).toBe(true); // Reset preserves the agent layout, including a floating panel or pop-out.
     expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(1);
     expect(screen.queryByTestId('workspace-forgotten')).not.toBeInTheDocument();
   });
@@ -377,6 +458,12 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(screen.queryByTestId('agent-clear').disabled).toBe(false);
     expect(screen.queryAllByTestId('turn-answer-text')).toHaveLength(0);
     expect(screen.queryAllByTestId('agent-action')).toHaveLength(0);
+    await screen.findByTestId('evidence-starter');
+    // UI-only Clear does not invalidate the shared AI Guard run (Start over is the operation that does).
+    await nav(user, 'AI Guard');
+    await screen.findByTestId('scenario-card');
+    expect(screen.queryByTestId('result-empty')).not.toBeInTheDocument();
+    await nav(user, 'Demo agent');
     await screen.findByTestId('evidence-starter');
     // no extra calls were made, and the server state Clear must not touch (the key) survives
     expect(agentCalls()).toHaveLength(1);
