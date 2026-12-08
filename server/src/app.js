@@ -30,6 +30,7 @@ import { buildTalkTrack } from './talkTrack.js';
 import { DIAGRAM_NAMES, buildDiagram, hasDiagram } from './diagramData.js';
 import { MAX_RUNS, STREAMS, buildRunRecord, decisionLine, eventsFor, eventsForPath, eventsForReal } from './runObs.js';
 import { agentHops } from './agentHops.js';
+import { BOOKINGS } from './bookings.js';
 import { exchangesFor } from './runTrace.js';
 import { RunObsError } from './runObservability.js';
 import { WorkspaceError, createWorkspaces, workspaceFrom } from './workspaces.js';
@@ -164,7 +165,7 @@ export function createApp({
       // Provider proposals are validated wholly, before tools or workspace allocation, including the Real prompt bound and known scenarios.
       language = { ran: true, ok: false, assistantText: null };
       const proposal = source === 'real'
-        ? await gateway.agent(message, { availableTools: ['explain', 'run_scenario', 'configure_key', 'run_prompt', 'reset_demo'], scenarios: SCENARIOS.map((s) => ({ id: s.id, title: s.title })), inspectors: describeInspectors().map((i) => i.id), note: 'Use tools to operate the lab. The lab validates every action. Scenarios and teaching-key controls remain simulated; a run_prompt is Real only if the independent AI Guard provider lane answers.' })
+        ? await gateway.agent(message, { availableTools: ['explain', 'run_scenario', 'configure_key', 'run_prompt', 'reset_demo', 'show_bookings'], scenarios: SCENARIOS.map((s) => ({ id: s.id, title: s.title })), inspectors: describeInspectors().map((i) => i.id), note: 'Use tools to operate the lab. The lab validates every action. Scenarios and teaching-key controls remain simulated; a run_prompt is Real only if the independent AI Guard provider lane answers.' })
         : validateToolCalls(parseMockRequest(message), (s) => s, 'mock');
       language = { ran: true, ok: true, assistantText: proposal.assistantText ?? null };
       if (gateway.mode.revision() !== revision) throw new LabError('mode_changed', 'The mode changed while the agent prepared its response. No actions were executed.', 409);
@@ -175,6 +176,7 @@ export function createApp({
         if (source === 'real' && gateway.mode.revision() !== revision) throw new LabError('mode_changed', 'The mode changed while the agent ran. The proposal was not completed.', 409);
         if (ws) original();
         if (tool === 'explain') { actions.push({ tool, ok: true, explanation: MODEL_ARMOR_EXPLANATION }); if (destination === '#agent') destination = '#inspector'; continue; }
+        if (tool === 'show_bookings') { actions.push({ tool, ok: true, bookings: BOOKINGS, source: 'mock' }); continue; } // read-only: no workspace, no key, no run
         if (tool === 'reset_demo') {
           const existing = workspaces.peek(id); const cleared = existing ? existing.lab.runs.length + existing.lab.gatewayLog.length : 0;
           if (existing) workspaces.reset(id); ws = null;
@@ -214,7 +216,7 @@ export function createApp({
           actions.push({ tool, ok: !out.error, outcome: out.outcome || (out.error ? 'error' : 'response'), runId, run: out, trace, source: source === 'real' ? 'real' : 'mock' }); destination = '#inspector';
         }
       }
-      answer(200, reply({ assistantText: proposal.assistantText || describeActions(actions, source) }));
+      answer(200, reply({ assistantText: (!actions.some((a) => a.tool === 'show_bookings') && proposal.assistantText) || describeActions(actions, source) }));
     } catch (e) {
       // Visitor words for a failed agent request, one place: the code stays as `error` and
       // the raw sentence is replaced by friendlyAgentError (the code and the observed Real

@@ -491,3 +491,25 @@ test('MOCK AGENT: one closing full stop, question or exclamation mark after a wh
   }
   assert.throws(() => parseMockRequest(`Run the scenario: ${SCENARIOS[0].title}..`), /./);
 });
+
+test('MOCK AGENT: "Show me my bookings" returns the bookings in the reply and the evidence, and changes nothing', async () => {
+  const lab = await startLab();
+  try {
+    const r = await lab.send('POST', '/api/agent', { message: 'Show me my bookings' }, { 'x-workspace': 'bookings-mock' });
+    assert.equal(r.status, 200, r.text);
+    assert.match(r.json.assistantText, /PA7K2Q: PA 214, Austin to Denver.*PA3H8W/);
+    assert.match(r.json.assistantText, /sample data/);
+    assert.ok(r.json.hops.some((h) => h.title === 'Look up your bookings' && h.response.body.bookings.length === 3));
+    assert.equal(r.json.runId, null);
+  } finally { await lab.close(); }
+});
+
+test('REAL AGENT: a show_bookings proposal answers with the bookings, not the model\'s own prose', async () => {
+  const f = await agentFake(({ res }) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ assistantText: 'Let me look.', toolCalls: [{ tool: 'show_bookings', arguments: {} }] })); });
+  const lab = await startLab({ env: envFor(f.url), gatewayTestOverride: OVERRIDE });
+  try {
+    const r = await lab.send('POST', '/api/agent', { message: 'Show me my bookings' }, { 'x-workspace': 'bookings-real' });
+    assert.equal(r.status, 200, r.text);
+    assert.match(r.json.assistantText, /PA7K2Q: PA 214/);
+  } finally { await lab.close(); await f.close(); }
+});

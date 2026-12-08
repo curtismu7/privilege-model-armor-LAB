@@ -28,6 +28,7 @@ const chip = async (user, label, { allowBusy = false } = {}) => {
     await waitFor(() => { if (screen.getByTestId('wtt-select').disabled) throw new Error('picker still busy'); });
   }
   await fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: opt.getAttribute('value') } });
+  await user.click(screen.getByTestId('composer-send'));
   await waitFor(() => { if (replies() <= before) throw new Error('no reply yet'); });
 };
 const quickButton = (label) => screen.getByTestId('wtt-select').querySelector(`option[title="${label}"]`);
@@ -56,7 +57,7 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(text('model-armor-explainer')).toMatch(/enforcing.*block.*advisory.*continues/is);
   });
 
-  it('the agent chat is the landing tab: the bare address opens it with a greeting, Try one chips, All prompts and Send, and no Run button (criterion 21)', async () => {
+  it('the agent chat is the landing tab: the bare address opens it with a greeting, All prompts and Send, and no Run button (criterion 21)', async () => {
     await h.mount({ page: null });
     await screen.findByTestId('agent-run');
     expect(within(screen.getByRole('navigation', { name: 'Lab sections' })).getByRole('link', { current: 'page' })).toHaveTextContent(/Demo agent/);
@@ -71,7 +72,7 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(agentCalls()).toHaveLength(0);
   });
 
-  it('drives a complete compound request from a chip that sends at once, exposes tools and opens its scenario evidence', async () => {
+  it('drives a complete compound request from a picked prompt, exposes tools and opens its scenario evidence', async () => {
     const user = await h.mount({ page: 'agent' });
     await chip(user, 'Show advisory versus enforcing');
     expect(agentCalls()).toHaveLength(1);
@@ -99,17 +100,18 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(document.body.textContent).not.toMatch(/Demo agent executed/);
   });
 
-  it('an All prompts pick sends at once through the same handler, like a chip', async () => {
+  it('an All prompts pick fills the type box and sends nothing until Send', async () => {
     const user = await h.mount({ page: 'agent' });
     await screen.findByTestId('prompt-scenario-clean-prompt-passes');
-    const before = replies();
-    fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'scenario-clean-prompt-passes' } });
-    await waitFor(() => { if (replies() <= before) throw new Error('no reply yet'); });
-    expect(agentCalls()).toHaveLength(1);
-    expect(agentCalls()[0].body).toEqual({ message: 'Run the scenario: A clean prompt passes through the AI Guard provider' });
-    expect(lastReply()).toMatch(/A clean prompt passes through the AI Guard provider/);
-    await waitFor(() => expect(document.querySelector('.evcol').textContent).toMatch(/ALLOWED/));
-    expect(user).toBeTruthy();
+    fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'bookings' } });
+    expect(screen.getByTestId('composer-input')).toHaveValue('Show me my bookings');
+    expect(screen.getByTestId('composer-input')).toHaveFocus();
+    expect(agentCalls()).toHaveLength(0);
+    await user.click(screen.getByTestId('composer-send'));
+    await waitFor(() => { if (!replies()) throw new Error('no reply yet'); });
+    expect(agentCalls()[0].body).toEqual({ message: 'Show me my bookings' });
+    expect(lastReply()).toMatch(/PA7K2Q: PA 214, Austin to Denver/);
+    expect(screen.getByTestId('composer-input')).toHaveValue('');
   });
 
   it('text the agent cannot act on comes back as its question: nothing ran, no evidence, no key change', async () => {
@@ -124,7 +126,7 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect((await h.lab.json('/api/log')).runs).toHaveLength(0);
   });
 
-  it('disables Send, the chips and the picker while one request is in flight', async () => {
+  it('disables Send and the picker while one request is in flight', async () => {
     let release; const waiting = new Promise((resolve) => { release = resolve; });
     const user = await h.mount({ page: 'agent', overrides: { '/api/agent': async (_init, _url, pass) => { await waiting; return pass(); } } });
     await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
