@@ -287,7 +287,7 @@ export default function AgentPage({ lab, onClear, conversationEpoch = 0 }) {
           turns={turnsForColumn}
           scrollKey={last?.id}
           picker={{ heading: "All prompts", label: "All prompts", groups: groups.map((g) => ({ ...g, items: g.items.map((it) => ({ ...it, testId: `prompt-${it.id}`, onPick: () => setDraft(it.text) })) })) }}
-          composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: ask, running: busy || lab.busy, maxLength: 2000, placeholder: "Try: run the injection scenario", history: turns.map((t) => t.you), actions: <button type="button" onClick={onClear} title="Clear the prompt, responses and evidence; restore only this workspace's key to defaults">Clear demo</button> }} />}
+          composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: ask, running: busy || lab.busy, maxLength: 2000, placeholder: "Try: run the injection scenario", history: turns.map((t) => t.you) }} />}
         evidence={<EvidenceColumn
           hops={run.hops} shown={live.shown} started={live.revealed > 0} selected={selected} onSelect={setSelected} onCloseDetail={() => setSelected(null)}
           working={live.playing} JsonView={Json} onReplay={live.replay} saveTurns={saveTurnsOf(turns, run.key)}

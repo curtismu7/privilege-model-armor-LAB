@@ -144,12 +144,6 @@ export default function App() {
         {realOff && <span className="sr-only" id="real-reason" data-testid="real-reason">{realWhy}</span>}
       </header>
       <main className="page">
-        {lab.forgotten && (
-          <div className="reset-note" role="status" data-testid="workspace-forgotten">
-            <p>The server forgot this workspace (it keeps a limited number, and a Reset from a terminal drops one too): the lab was reset to its defaults, and the key and the last result you had are gone.</p>
-            <button type="button" onClick={lab.dismissForgotten} data-testid="workspace-forgotten-dismiss">Dismiss</button>
-          </div>
-        )}
         {lab.modeError && <p className="field-error" role="alert" data-testid="mode-error-banner">{lab.modeError}</p>}
         {lab.error && (
           <div className="field-error" role="alert" data-testid="load-error">

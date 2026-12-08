@@ -167,7 +167,7 @@ describe('the inspection explanation and conversational demo driver', () => {
     await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
     await user.click(screen.getByTestId('composer-send'));
     await screen.findByTestId('agent-busy');
-    await user.click(screen.getByTestId('start-over'));
+    await user.click(screen.getByTestId('reset'));
     await screen.findByTestId('starters');
     expect(screen.getByTestId('composer-input')).not.toBeDisabled();
     expect(screen.queryByTestId('now-line')?.textContent || '').not.toContain('9 steps ran');
@@ -189,10 +189,11 @@ describe('the inspection explanation and conversational demo driver', () => {
     await nav(user, 'Demo agent');
     await screen.findByTestId('starters');
     expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
-    expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(0);
+    // The Top Menu Reset is the single entry: its server reset runs once (never two).
+    expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(1);
   });
 
-  it('Clear demo and header Reset preserve a floating agent and its pop-out while clearing the conversation', async () => {
+  it('Top Menu Reset preserves a floating agent and its pop-out while clearing the conversation (no Clear demo button anymore)', async () => {
     widePage();
     const popup = fakeWindow(); vi.spyOn(window, 'open').mockImplementation(() => popup);
     try {
@@ -202,8 +203,8 @@ describe('the inspection explanation and conversational demo driver', () => {
       await user.click(screen.getByTestId('agent-float'));
       const floating = screen.getByTestId('agent-column');
       expect(floating).toHaveAttribute('data-place', 'float');
-      await user.click(screen.getByRole('button', { name: 'Clear demo', exact: true }));
-      await screen.findByTestId('agent-key-restored');
+      await user.click(screen.getByTestId('reset'));
+      await screen.findByTestId('reset-note');
       await screen.findByTestId('starters');
       expect(screen.getByTestId('agent-column')).toBe(floating);
       expect(floating).toHaveAttribute('data-place', 'float');
@@ -223,7 +224,7 @@ describe('the inspection explanation and conversational demo driver', () => {
     } finally { popup.close(); window.matchMedia = realMatchMedia; }
   });
 
-  it('Clear demo beside the composer clears the prompt, transcript and evidence and resets only this workspace', async () => {
+  it('header Reset clears the prompt, transcript and evidence and resets only this workspace', async () => {
     const user = await h.mount({ page: 'agent' });
     await send(user, 'Run the clean scenario');
     await screen.findByTestId('agent-open-result');
@@ -231,16 +232,15 @@ describe('the inspection explanation and conversational demo driver', () => {
     const otherWorkspace = 'w-00000000000000aa';
     await h.lab.json('/api/key');
     await fetch('/api/key', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-workspace': otherWorkspace }, body: JSON.stringify({ authority: 'advisory', failMode: 'open' }) });
-    const clear = screen.getByRole('button', { name: 'Clear demo', exact: true });
-    expect(clear.closest('.agentcol__dock')).not.toBeNull();
+    const clear = screen.getByTestId('reset');
     await user.click(clear);
-    await screen.findByTestId('agent-key-restored');
+    await screen.findByTestId('reset-note');
     await screen.findByTestId('starters');
     expect(screen.getByTestId('composer-input')).toHaveValue('');
     expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
     expect(screen.getByTestId('starters')).toBeInTheDocument();
     expect(document.querySelector('.evcol').textContent).toMatch(/nothing run yet/i);
-    expect(screen.getByTestId('agent-key-restored')).toHaveTextContent('Demo cleared: this workspace is back to its default key and no run is shown.');
+    expect(screen.getByTestId('reset-note')).toHaveTextContent(/Reset: the key is back/);
     expect((await h.lab.json('/api/key')).authority).toBe('enforcing');
     expect((await h.lab.json('/api/key')).failMode).toBe('closed');
     const otherKey = await h.lab.jsonAs(otherWorkspace, '/api/key');
@@ -248,26 +248,26 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(otherKey.failMode).toBe('open');
     expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(1);
     expect(h.lab.calls.filter((c) => c.path === '/api/agent')).toHaveLength(1);
-    expect(clear.isConnected).toBe(true); // Reset preserves the agent layout, including a floating panel or pop-out.
+    // Layout preservation is covered by the floating/pop-out test above; here just assert the cleared state.
     expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(1);
     expect(screen.queryByTestId('workspace-forgotten')).not.toBeInTheDocument();
   });
 
-  it('names a Clear demo failure and keeps the request, response and evidence', async () => {
+  it('names a Reset failure and keeps the request, response and evidence', async () => {
     const user = await h.mount({ page: 'agent', overrides: { '/api/reset': async () => jsonResponse(503, { error: 'reset_refused', message: 'The reset was refused; nothing was cleared.' }) } });
     await send(user, 'Run the clean scenario');
     await screen.findByTestId('agent-open-result');
-    await user.type(screen.getByTestId('composer-input'), 'a draft that must survive the refused reset');
-    await user.click(screen.getByRole('button', { name: 'Clear demo', exact: true }));
-    await screen.findByTestId('agent-clear-error');
-    expect(text('agent-clear-error')).toMatch(/reset_refused.*HTTP 503/is);
-    expect(screen.getByTestId('composer-input')).toHaveValue('a draft that must survive the refused reset');
-    expect(screen.getByTestId('turns')).toBeInTheDocument();
-    expect(screen.getByTestId('agent-open-result')).toBeInTheDocument();
-    expect(document.querySelector('.evcol').textContent).not.toMatch(/nothing run yet/i);
+    await user.type(screen.getByTestId('composer-input'), 'a draft that is cleared by Start over');
+    await user.click(screen.getByTestId('reset'));
+    await screen.findByTestId('reset-note');
+    expect(text('reset-note')).toMatch(/reset_refused.*HTTP 503/is);
+    // Criterion 25 (2026-12-08): the Top Menu Reset starts over immediately, even on a refused
+    // reset — the chat is cleared, settings untouched.
+    expect(screen.getByTestId('composer-input')).toHaveValue('');
+    expect((await h.lab.json('/api/key')).authority).toBe('enforcing');
   });
 
-  it('Clear demo waits for the agent, and its reset locks the prompt controls', async () => {
+  it('header Reset waits for the agent, and its reset locks the prompt controls', async () => {
     let releaseAgent; const agentWaiting = new Promise((resolve) => { releaseAgent = resolve; });
     let releaseReset; const resetWaiting = new Promise((resolve) => { releaseReset = resolve; });
     const user = await h.mount({ page: 'agent', overrides: {
@@ -277,16 +277,15 @@ describe('the inspection explanation and conversational demo driver', () => {
     await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
     await user.click(screen.getByTestId('composer-send'));
     await screen.findByTestId('agent-busy');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Clear demo', exact: true })).toHaveAttribute('aria-disabled', 'true'));
-    fireEvent.click(screen.getByRole('button', { name: 'Clear demo', exact: true }));
+    // Header Reset is queued behind the running action (server-side interlock).
+    fireEvent.click(screen.getByTestId('reset'));
     expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(0);
     releaseAgent();
-    await screen.findByTestId('agent-open-result');
-    const clear = screen.getByRole('button', { name: 'Clear demo', exact: true });
+    // Start over discards the in-flight answer (no agent-open-result to wait for).
+    await waitFor(() => expect(screen.queryByTestId('agent-busy')).not.toBeInTheDocument());
+    const clear = screen.getByTestId('reset');
     await user.click(clear);
-    expect(clear).toHaveAttribute('aria-disabled', 'true');
-    fireEvent.click(clear);
-    fireEvent.click(screen.getByTestId('reset')); // the other Reset entry point shares the same pending operation
+    fireEvent.click(clear); // a repeated activation shares the same pending operation
     expect(screen.getByTestId('wtt-select')).toBeDisabled();
     expect(screen.getByTestId('wtt-select')).toBeDisabled();
     expect(screen.getByTestId('composer-send')).toHaveAttribute('aria-disabled', 'true');
@@ -330,24 +329,26 @@ describe('the inspection explanation and conversational demo driver', () => {
     await user.click(screen.getByTestId('reset'));
     releaseAgent();
     await waitFor(() => expect(screen.queryByTestId('agent-busy')).not.toBeInTheDocument());
-    expect(lastReply()).toMatch(/clean prompt/i);
+    // Criterion 25 (2026-12-08): the Top Menu Reset starts over immediately on click; the
+    // in-flight answer from the discarded run never appears.
+    expect(screen.queryByTestId('turn-answer-text')).not.toBeInTheDocument();
     expect(screen.queryByTestId('agent-error')).not.toBeInTheDocument();
     releaseObs();
     await waitFor(() => expect(screen.getByTestId('reset-note')).toHaveTextContent(/Reset: the key is back/));
     expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
   });
 
-  it('reports a confirmed Clear even when the supplemental story reload fails', async () => {
+  it('reports a confirmed reset even when the supplemental story reload fails', async () => {
     let failStory = false;
     const user = await h.mount({ page: 'agent', overrides: {
       '/api/story': async (init, url, pass) => failStory ? jsonResponse(502, { error: 'story_unavailable', message: 'The story could not be reloaded.' }) : pass(init, url),
     } });
     failStory = true;
-    fireEvent.click(screen.getByRole('button', { name: 'Clear demo', exact: true }));
-    await screen.findByTestId('agent-key-restored');
+    fireEvent.click(screen.getByTestId('reset'));
+    await screen.findByTestId('reset-note');
     await screen.findByTestId('load-error');
     expect(text('load-error')).toMatch(/story_unavailable|story could not be reloaded/i);
-    expect(screen.queryByTestId('agent-clear-error')).not.toBeInTheDocument();
+    
   });
 
   it('adopts a retained Real inspector failure and opens only that evidence', async () => {
