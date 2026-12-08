@@ -504,12 +504,16 @@ test('MOCK AGENT: "Show me my bookings" returns the bookings in the reply and th
   } finally { await lab.close(); }
 });
 
-test('REAL AGENT: a show_bookings proposal answers with the bookings, not the model\'s own prose', async () => {
-  const f = await agentFake(({ res }) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ assistantText: 'Let me look.', toolCalls: [{ tool: 'show_bookings', arguments: {} }] })); });
+test('REAL AGENT: "Show me my bookings" is answered by the lab from its sample data; the agent route is not called', async () => {
+  let asked = 0;
+  const f = await agentFake(({ res }) => { asked += 1; res.writeHead(500); res.end(); });
   const lab = await startLab({ env: envFor(f.url), gatewayTestOverride: OVERRIDE });
   try {
     const r = await lab.send('POST', '/api/agent', { message: 'Show me my bookings' }, { 'x-workspace': 'bookings-real' });
     assert.equal(r.status, 200, r.text);
-    assert.match(r.json.assistantText, /PA7K2Q: PA 214/);
+    assert.equal(r.json.source, 'real');
+    assert.match(r.json.assistantText, /PA7K2Q: PA 214.*/);
+    assert.equal(asked, 0);
+    assert.ok(!r.json.hops.some((h) => h.kind === 'agent-model' || h.kind === 'agent-read'));
   } finally { await lab.close(); await f.close(); }
 });

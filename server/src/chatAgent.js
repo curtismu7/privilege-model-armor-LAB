@@ -118,6 +118,9 @@ function parseConfiguration(body) {
   return call('configure_key', settings);
 }
 
+// "Show me my bookings" is the lab's own read of its sample data in both modes: the Real agent route does not offer this tool, so it is not asked.
+export const asksForBookings = (message) => /^\s*(?:(?:show|list|see|view|get)(?:\s+me)?\s+(?:my\s+)?bookings|what are my bookings)\s*[.!?]?\s*$/i.test(message);
+
 export function parseMockRequest(message) {
   if (typeof message !== 'string' || !message.trim()) throw invalidRequest('message must not be empty');
   if (message.length > MAX_AGENT_MESSAGE) throw invalidRequest(`an agent message is at most ${MAX_AGENT_MESSAGE} characters`);
@@ -127,7 +130,7 @@ export function parseMockRequest(message) {
   if (prompt) { validatePrompt(prompt[1]); return { toolCalls: [call('run_prompt', { prompt: prompt[1] })] }; }
   if (/^(?:reset|clear)(?:\s+(?:this|the)\s+(?:demo|lab))?$/.test(lower)) return { toolCalls: [call('reset_demo')] };
 
-  if (/^(?:show|list|see|view|get)(?:\s+me)?\s+(?:my\s+)?bookings[.!?]?$|^what are my bookings\??$/.test(lower)) return { toolCalls: [call('show_bookings')] };
+  if (asksForBookings(message)) return { toolCalls: [call('show_bookings')] };
 
   const calls = []; const runs = []; let rest = lower;
   const take = (pattern) => { const anchored = new RegExp(`^${pattern.source}`, pattern.flags).exec(rest); if (anchored) rest = rest.slice(anchored[0].length); return anchored; };
