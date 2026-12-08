@@ -1,6 +1,7 @@
 // A presenter-facing driver, not an authorization engine. Mock understands only these documented requests;
 // Real may return the same bounded tool registry. The app executes validated tools, never provider-supplied prose.
 import { LabError, invalidRequest } from './errors.js';
+import { bookingLine } from './bookings.js';
 import { INSPECTOR_IDS } from './inspectors.js';
 import { AUTHORITIES, FAIL_MODES } from './keyInspector.js';
 import { findScenario, scenarioIds, SCENARIOS } from './scenarios.js';
@@ -64,11 +65,13 @@ export function describeActions(actions = [], source = 'mock') {
     } else if (a.tool === 'run_scenario') {
       const title = findScenario(a.scenarioId)?.title || a.scenarioId;
       said.push(`I ran the scenario “${title}”${real ? ' (simulated, as every scenario is)' : ''}: ${a.outcome === 'expected result' ? 'the result is what the scenario expects' : 'the result is NOT what the scenario expects'}. Its steps are in the evidence.`);
+    } else if (a.tool === 'show_bookings') {
+      said.push(`Here are your bookings (invented sample data): ${a.bookings.map(bookingLine).join('; ')}.`);
     } else if (a.tool === 'run_prompt') {
       if (a.source === 'real') {
         const status = Number.isInteger(a.run?.status) ? a.run.status : Number.isInteger(a.run?.httpStatus) ? a.run.httpStatus : null;
         said.push(`Real call: I sent your prompt to the configured AI Guard provider route${status ? `: HTTP ${status}` : ''}, result ${a.outcome}. What came back is in the evidence.`);
-      } else said.push(`I ran your prompt on the key (result: ${a.outcome}). The steps are in the evidence.`);
+      } else said.push(`I ran your prompt on the key (result: ${a.outcome}).${a.run?.outcome === 'passed' && a.run.response ? ` The model answered: ${a.run.response}` : ''} The steps are in the evidence.`);
     } else if (a.tool === 'reset_demo') {
       said.push(`I reset this workspace: ${a.cleared} earlier run and log entr${a.cleared === 1 ? 'y' : 'ies'} cleared.`);
     }
@@ -115,6 +118,9 @@ function parseConfiguration(body) {
   return call('configure_key', settings);
 }
 
+// "Show me my bookings" is the lab's own read of its sample data in both modes: the Real agent route does not offer this tool, so it is not asked.
+export const asksForBookings = (message) => /^\s*(?:(?:show|list|see|view|get)(?:\s+me)?\s+(?:my\s+)?bookings|what are my bookings)\s*[.!?]?\s*$/i.test(message);
+
 export function parseMockRequest(message) {
   if (typeof message !== 'string' || !message.trim()) throw invalidRequest('message must not be empty');
   if (message.length > MAX_AGENT_MESSAGE) throw invalidRequest(`an agent message is at most ${MAX_AGENT_MESSAGE} characters`);
@@ -123,6 +129,8 @@ export function parseMockRequest(message) {
   if (/^(?:run|inspect)(?:\s+this)?\s+prompt\s*:/i.test(text) && !prompt) throw invalidRequest('a prompt after the colon must not be empty');
   if (prompt) { validatePrompt(prompt[1]); return { toolCalls: [call('run_prompt', { prompt: prompt[1] })] }; }
   if (/^(?:reset|clear)(?:\s+(?:this|the)\s+(?:demo|lab))?$/.test(lower)) return { toolCalls: [call('reset_demo')] };
+
+  if (asksForBookings(message)) return { toolCalls: [call('show_bookings')] };
 
   const calls = []; const runs = []; let rest = lower;
   const take = (pattern) => { const anchored = new RegExp(`^${pattern.source}`, pattern.flags).exec(rest); if (anchored) rest = rest.slice(anchored[0].length); return anchored; };
@@ -185,14 +193,15 @@ export function validateToolCalls(body, scrub = (s) => s, mode = 'real') {
   const toolCalls = body.toolCalls.map((c) => {
     if (!c || typeof c !== 'object' || Array.isArray(c) || Object.keys(c).some((k) => !['tool', 'arguments'].includes(k)) || typeof c.tool !== 'string' || !c.arguments || typeof c.arguments !== 'object' || Array.isArray(c.arguments)) throw new LabError('malformed_agent_response', 'Each tool call needs exactly a tool string and an arguments object.', 502);
     let args;
-    if (!['explain', 'run_scenario', 'configure_key', 'run_prompt', 'reset_demo'].includes(c.tool)) throw new LabError('unsupported_tool', 'The agent can explain Model Armor, run a known scenario, configure the existing key, run a bounded prompt or reset this workspace.', 422);
+    if (!['explain', 'run_scenario', 'configure_key', 'run_prompt', 'reset_demo', 'show_bookings'].includes(c.tool)) throw new LabError('unsupported_tool', 'The agent can explain Model Armor, run a known scenario, configure the existing key, run a bounded prompt, show your bookings or reset this workspace.', 422);
     try {
       if (c.tool === 'explain') { if (Object.keys(c.arguments).length !== 1 || c.arguments.topic !== 'model-armor') throw new Error('explain accepts topic model-armor'); args = { topic: c.arguments.topic }; }
       else if (c.tool === 'run_scenario') { if (Object.keys(c.arguments).length !== 1 || !findScenario(c.arguments.scenarioId)) throw new Error('scenarioId must name one of the 11 AI Guard scenarios'); args = { scenarioId: c.arguments.scenarioId }; }
       else if (c.tool === 'configure_key') { args = validateKeyPatch(c.arguments); if (args.inspector !== undefined && !INSPECTOR_IDS.includes(args.inspector)) throw new Error('unknown AI Guard provider'); }
       else if (c.tool === 'run_prompt') { if (Object.keys(c.arguments).length !== 1) throw new Error('run_prompt accepts only prompt'); args = { prompt: mode === 'real' ? validateRealAgentPrompt(c.arguments.prompt) : (validatePrompt(c.arguments.prompt), c.arguments.prompt) }; }
+      else if (c.tool === 'show_bookings') { if (Object.keys(c.arguments).length) throw new Error('show_bookings accepts no arguments'); args = {}; }
       else if (c.tool === 'reset_demo') { if (Object.keys(c.arguments).length) throw new Error('reset_demo accepts no arguments'); args = {}; }
-      else throw new LabError('unsupported_tool', 'The agent can explain Model Armor, run a known scenario, configure the existing key, run a bounded prompt or reset this workspace.', 422);
+      else throw new LabError('unsupported_tool', 'The agent can explain Model Armor, run a known scenario, configure the existing key, run a bounded prompt, show your bookings or reset this workspace.', 422);
     } catch (e) { if (e instanceof LabError && e.code === 'unsupported_tool') throw e; throw new LabError('invalid_tool_arguments', `The agent returned an invalid ${c.tool} call: ${safeShow(e.message, 300)}`, 422); }
     return { tool: c.tool, arguments: args };
   });

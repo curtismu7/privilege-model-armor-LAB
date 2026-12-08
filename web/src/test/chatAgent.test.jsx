@@ -18,11 +18,20 @@ const send = async (user, words) => {
   await user.click(screen.getByTestId('composer-send'));
   await waitFor(() => { if (replies() <= before) throw new Error('no reply yet'); });
 };
-const chip = async (user, name) => {
+// The quick actions are items in the All prompts drop-down (owner 2026-12-08: no chip section).
+const chip = async (user, label, { allowBusy = false } = {}) => {
   const before = replies();
-  await user.click(screen.getByRole('button', { name }));
+  const opt = screen.getByTestId('wtt-select').querySelector(`option[title="${label}"]`);
+  if (!allowBusy) {
+    // Picker refuses while a request runs: wait for it to settle before choosing, so a fast
+    // previous send can't make this pick a no-op.
+    await waitFor(() => { if (screen.getByTestId('wtt-select').disabled) throw new Error('picker still busy'); });
+  }
+  await fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: opt.getAttribute('value') } });
+  await user.click(screen.getByTestId('composer-send'));
   await waitFor(() => { if (replies() <= before) throw new Error('no reply yet'); });
 };
+const quickButton = (label) => screen.getByTestId('wtt-select').querySelector(`option[title="${label}"]`);
 
 const realMatchMedia = window.matchMedia;
 afterAll(() => { window.matchMedia = realMatchMedia; });
@@ -48,7 +57,7 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(text('model-armor-explainer')).toMatch(/enforcing.*block.*advisory.*continues/is);
   });
 
-  it('the agent chat is the landing tab: the bare address opens it with a greeting, Try one chips, All prompts and Send, and no Run button (criterion 21)', async () => {
+  it('the agent chat is the landing tab: the bare address opens it with a greeting, All prompts and Send, and no Run button (criterion 21)', async () => {
     await h.mount({ page: null });
     await screen.findByTestId('agent-run');
     expect(within(screen.getByRole('navigation', { name: 'Lab sections' })).getByRole('link', { current: 'page' })).toHaveTextContent(/Demo agent/);
@@ -56,14 +65,14 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(document.body.textContent).toContain(`Ask me about Model Armor on ${AIRLINE.name}'s LLM key`);
     expect(findRetiredNames(document.body.innerHTML)).toEqual([]);
     expect(document.body.textContent, 'below 900px the evidence is above the chat, not on the right').not.toMatch(/on the right/);
-    expect(screen.getByRole('button', { name: 'Block an injection' })).toBeInTheDocument();
+    expect(quickButton('Block an injection')).toBeInTheDocument();
     expect(screen.getByTestId('wtt-select')).toBeInTheDocument();
     expect(screen.getByTestId('composer-send')).toHaveTextContent('Send');
     expect(screen.queryByRole('button', { name: /^Run$/ })).not.toBeInTheDocument();
     expect(agentCalls()).toHaveLength(0);
   });
 
-  it('drives a complete compound request from a chip that sends at once, exposes tools and opens its scenario evidence', async () => {
+  it('drives a complete compound request from a picked prompt, exposes tools and opens its scenario evidence', async () => {
     const user = await h.mount({ page: 'agent' });
     await chip(user, 'Show advisory versus enforcing');
     expect(agentCalls()).toHaveLength(1);
@@ -91,17 +100,18 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(document.body.textContent).not.toMatch(/Demo agent executed/);
   });
 
-  it('an All prompts pick sends at once through the same handler, like a chip', async () => {
+  it('an All prompts pick fills the type box and sends nothing until Send', async () => {
     const user = await h.mount({ page: 'agent' });
     await screen.findByTestId('prompt-scenario-clean-prompt-passes');
-    const before = replies();
-    fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'scenario-clean-prompt-passes' } });
-    await waitFor(() => { if (replies() <= before) throw new Error('no reply yet'); });
-    expect(agentCalls()).toHaveLength(1);
-    expect(agentCalls()[0].body).toEqual({ message: 'Run the scenario: A clean prompt passes through the AI Guard provider' });
-    expect(lastReply()).toMatch(/A clean prompt passes through the AI Guard provider/);
-    await waitFor(() => expect(document.querySelector('.evcol').textContent).toMatch(/ALLOWED/));
-    expect(user).toBeTruthy();
+    fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'bookings' } });
+    expect(screen.getByTestId('composer-input')).toHaveValue('Show me my bookings');
+    expect(screen.getByTestId('composer-input')).toHaveFocus();
+    expect(agentCalls()).toHaveLength(0);
+    await user.click(screen.getByTestId('composer-send'));
+    await waitFor(() => { if (!replies()) throw new Error('no reply yet'); });
+    expect(agentCalls()[0].body).toEqual({ message: 'Show me my bookings' });
+    expect(lastReply()).toMatch(/PA7K2Q: PA 214, Austin to Denver/);
+    expect(screen.getByTestId('composer-input')).toHaveValue('');
   });
 
   it('text the agent cannot act on comes back as its question: nothing ran, no evidence, no key change', async () => {
@@ -116,17 +126,18 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect((await h.lab.json('/api/log')).runs).toHaveLength(0);
   });
 
-  it('disables Send, the chips and the picker while one request is in flight', async () => {
+  it('disables Send and the picker while one request is in flight', async () => {
     let release; const waiting = new Promise((resolve) => { release = resolve; });
     const user = await h.mount({ page: 'agent', overrides: { '/api/agent': async (_init, _url, pass) => { await waiting; return pass(); } } });
     await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
     fireEvent.click(screen.getByTestId('composer-send'));
     await screen.findByTestId('agent-busy');
     expect(screen.getByTestId('composer-send')).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByRole('button', { name: 'Block an injection' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByTestId('wtt-select')).toBeDisabled();
     expect(screen.getByTestId('wtt-select')).toBeDisabled();
     fireEvent.submit(screen.getByTestId('composer-send').closest('form'));
-    fireEvent.click(screen.getByRole('button', { name: 'Block an injection' }));
+    // A pick while disabled must not fire: change on the select is a no-op then (Picker's guard).
+    await fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'injection' } });
     expect(agentCalls()).toHaveLength(1);
     release();
     await screen.findByTestId('agent-open-result');
@@ -277,7 +288,7 @@ describe('the inspection explanation and conversational demo driver', () => {
     fireEvent.click(clear);
     fireEvent.click(screen.getByTestId('reset')); // the other Reset entry point shares the same pending operation
     expect(screen.getByTestId('wtt-select')).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Block an injection' })).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByTestId('wtt-select')).toBeDisabled();
     expect(screen.getByTestId('composer-send')).toHaveAttribute('aria-disabled', 'true');
     fireEvent.submit(screen.getByTestId('composer-send').closest('form'));
     expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(1);
