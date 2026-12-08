@@ -180,26 +180,23 @@ describe("the page shows it", () => {
     expect(screen.queryByTestId("workspace-forgotten")).toBeNull();
     await h.lab.forgetServerSide();
     await user.click(screen.getByTestId("scenario-injection-blocked-when-enforcing"));
-    const note = await screen.findByTestId("workspace-forgotten");
     // (b) the request that TRIGGERED it keeps its real result; (a) the address no longer names a scenario, so the page that opened again did not run it a second time
     await waitFor(() => expect(text("verdict-chip")).toBe("BLOCKED"));
     expect(window.location.hash).toBe("#inspector");
     expect(h.lab.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/scenario/"))).toHaveLength(2);
-    expect(note).toHaveTextContent(/The server forgot this workspace/);
-    expect(note).toHaveTextContent(/reset to its defaults/);
-    await waitFor(() => expect(text("key-saved-view")).toMatch(/enforcing/), { timeout: 8000 });
-    await user.click(screen.getByTestId("workspace-forgotten-dismiss"));
+    // Owner 2026-12-08: no banner box — the eviction is handled quietly (verdict and key behavior unchanged)
     expect(screen.queryByTestId("workspace-forgotten")).toBeNull();
+    await waitFor(() => expect(text("key-saved-view")).toMatch(/enforcing/), { timeout: 8000 });
   });
 
-  it("(f) a forgotten workspace noticed by a call that is not a run clears the stale result and observability, and loads the defaults", async () => {
+  it("(f) a forgotten workspace noticed by a call that is not a run clears the stale result and observability, and loads the defaults quietly", async () => {
     const user = await h.mount();
     await user.click(await screen.findByTestId("scenario-clean-prompt-passes"));
     await screen.findByTestId("verdict");
     await h.lab.forgetServerSide();
     await user.click(screen.getByTestId("key-authority-advisory"));
     await user.click(screen.getByTestId("key-save"));
-    await screen.findByTestId("workspace-forgotten");
+    expect(screen.queryByTestId("workspace-forgotten")).toBeNull();
     await screen.findByTestId("result-empty");
     expect(screen.getByTestId("ro-empty")).toBeInTheDocument();
     expect(window.location.hash).toBe("#inspector");
@@ -211,7 +208,7 @@ describe("the page shows it", () => {
     await screen.findByTestId("verdict");
     await h.lab.forgetServerSide();
     await user.click(screen.getByTestId("scenario-injection-blocked-when-enforcing"));
-    await screen.findByTestId("workspace-forgotten");
+    expect(screen.queryByTestId("workspace-forgotten")).toBeNull();
     await user.click(screen.getByTestId("reset"));
     await waitFor(() => expect(screen.queryByTestId("workspace-forgotten")).toBeNull());
   });

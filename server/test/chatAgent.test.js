@@ -491,3 +491,31 @@ test('MOCK AGENT: one closing full stop, question or exclamation mark after a wh
   }
   assert.throws(() => parseMockRequest(`Run the scenario: ${SCENARIOS[0].title}..`), /./);
 });
+
+test('TRAVEL: booking status + booking lookup answer in both modes with concrete fields (criterion 30)', async () => {
+  const { startLab } = await import('./helpers.js');
+  const lab = await startLab();
+  try {
+    const a = await lab.send('POST', '/api/agent', { message: 'What is the status of flight PA 204?' }, { 'x-workspace': 'tr0' });
+    assert.equal(a.status, 200, a.text);
+    const lookup = a.json.actions.find((x) => x.tool === 'lookup_flight');
+    assert.equal(lookup.result.number, 'PA 204');
+    assert.equal(lookup.result.status, 'On time');
+    assert.equal(lookup.result.gate, '4');
+    assert.equal(lookup.result.terminal, '3');
+    assert.match(a.json.assistantText, /PA 204/);
+    const b = await lab.send('POST', '/api/agent', { message: 'Book me the next SFO to DEN flight' }, { 'x-workspace': 'tr1' });
+    assert.equal(b.status, 200, b.text);
+    const made = b.json.actions.find((x) => x.tool === 'book_flight');
+    assert.match(made.result.booking, /^PA204-\d+$/);
+    assert.equal(made.result.status, 'Confirmed');
+    assert.equal(made.result.seat, '1A');
+    assert.match(b.json.assistantText, /PA204-/);
+    const lookupAgain = await lab.send('POST', '/api/agent', { message: `Show my booking ${made.result.booking}` }, { 'x-workspace': 'tr1' });
+    assert.equal(lookupAgain.status, 200, lookupAgain.text);
+    const fetched = lookupAgain.json.actions.find((x) => x.tool === 'lookup_booking');
+    assert.equal(fetched.result.booking, made.result.booking);
+    assert.equal(fetched.result.seat, '1A');
+    assert.equal(fetched.result.status, 'Confirmed');
+  } finally { await lab.close(); }
+});

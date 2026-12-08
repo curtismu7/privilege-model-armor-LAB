@@ -69,6 +69,15 @@ export function describeActions(actions = [], source = 'mock') {
         const status = Number.isInteger(a.run?.status) ? a.run.status : Number.isInteger(a.run?.httpStatus) ? a.run.httpStatus : null;
         said.push(`Real call: I sent your prompt to the configured AI Guard provider route${status ? `: HTTP ${status}` : ''}, result ${a.outcome}. What came back is in the evidence.`);
       } else said.push(`I ran your prompt on the key (result: ${a.outcome}). The steps are in the evidence.`);
+    } else if (a.tool === 'lookup_flight') {
+      const f = a.result || {};
+      said.push(`Flight ${f.number} ${f.from} → ${f.to}: ${f.status} (departs ${f.departs}, terminal ${f.terminal}, gate ${f.gate}).${sim}`);
+    } else if (a.tool === 'lookup_booking') {
+      const b = a.result || {};
+      said.push(`Booking ${b.booking}: ${b.status}, on ${b.flight}, passenger ${b.passenger}, seat ${b.seat}.${sim}`);
+    } else if (a.tool === 'book_flight') {
+      const b = a.result || {};
+      said.push(`Booked you ${b.flight}: booking reference ${b.booking}, passenger ${b.passenger}, seat ${b.seat}, ${b.status}, departing ${b.departs || '—'} at gate ${b.gate || '—'}.${sim}`);
     } else if (a.tool === 'reset_demo') {
       said.push(`I reset this workspace: ${a.cleared} earlier run and log entr${a.cleared === 1 ? 'y' : 'ies'} cleared.`);
     }
@@ -123,6 +132,16 @@ export function parseMockRequest(message) {
   if (/^(?:run|inspect)(?:\s+this)?\s+prompt\s*:/i.test(text) && !prompt) throw invalidRequest('a prompt after the colon must not be empty');
   if (prompt) { validatePrompt(prompt[1]); return { toolCalls: [call('run_prompt', { prompt: prompt[1] })] }; }
   if (/^(?:reset|clear)(?:\s+(?:this|the)\s+(?:demo|lab))?$/.test(lower)) return { toolCalls: [call('reset_demo')] };
+  // Travel lookups and bookings (owner 2026-12-08: concrete results in both modes).
+  const flight = /\b([pP][aA])\s?(\d{2,4})\b/i.exec(text);
+  const wantsStatus = /\b(flight (?:status|number)|status of|on time|delayed|what.*flight)/i.test(text);
+  if (flight && wantsStatus && !/book(?:ing)?\b|cancel\b/i.test(text)) return { toolCalls: [call('lookup_flight', { flight: `${flight[1].toUpperCase()} ${flight[2]}` })] };
+  if (/book( me| the next| next)?\b|reserve\b/i.test(text) && !/\bbooking (?:number|reference|ref)\b/i.test(text)) {
+    const route = /(?:from|out of)\s+([A-Za-z]{3})\b/i.exec(text); const to = /(?:to|into)\s+([A-Za-z]{3})\b/i.exec(text);
+    return { toolCalls: [call('book_flight', { ...(to ? { to: to[1].toUpperCase() } : {}), ...(route ? { from: route[1].toUpperCase() } : {}) })] };
+  }
+  const ref = /\b(PA\d{3}-[A-Z0-9-]{1,24})\b/i.exec(text);
+  if (ref && /\bbooking|ref(?:erence)?|trip\b/i.test(text)) return { toolCalls: [call('lookup_booking', { ref: ref[1].toUpperCase() })] };
 
   const calls = []; const runs = []; let rest = lower;
   const take = (pattern) => { const anchored = new RegExp(`^${pattern.source}`, pattern.flags).exec(rest); if (anchored) rest = rest.slice(anchored[0].length); return anchored; };
@@ -185,12 +204,29 @@ export function validateToolCalls(body, scrub = (s) => s, mode = 'real') {
   const toolCalls = body.toolCalls.map((c) => {
     if (!c || typeof c !== 'object' || Array.isArray(c) || Object.keys(c).some((k) => !['tool', 'arguments'].includes(k)) || typeof c.tool !== 'string' || !c.arguments || typeof c.arguments !== 'object' || Array.isArray(c.arguments)) throw new LabError('malformed_agent_response', 'Each tool call needs exactly a tool string and an arguments object.', 502);
     let args;
-    if (!['explain', 'run_scenario', 'configure_key', 'run_prompt', 'reset_demo'].includes(c.tool)) throw new LabError('unsupported_tool', 'The agent can explain Model Armor, run a known scenario, configure the existing key, run a bounded prompt or reset this workspace.', 422);
+    if (!['explain', 'run_scenario', 'configure_key', 'run_prompt', 'reset_demo', 'lookup_flight', 'lookup_booking', 'book_flight'].includes(c.tool)) throw new LabError('unsupported_tool', 'The agent can explain Model Armor, run a known scenario, configure the existing key, run a bounded prompt, reset this workspace, or look up / book a trip (local fixture records only).', 422);
     try {
       if (c.tool === 'explain') { if (Object.keys(c.arguments).length !== 1 || c.arguments.topic !== 'model-armor') throw new Error('explain accepts topic model-armor'); args = { topic: c.arguments.topic }; }
       else if (c.tool === 'run_scenario') { if (Object.keys(c.arguments).length !== 1 || !findScenario(c.arguments.scenarioId)) throw new Error('scenarioId must name one of the 11 AI Guard scenarios'); args = { scenarioId: c.arguments.scenarioId }; }
       else if (c.tool === 'configure_key') { args = validateKeyPatch(c.arguments); if (args.inspector !== undefined && !INSPECTOR_IDS.includes(args.inspector)) throw new Error('unknown AI Guard provider'); }
       else if (c.tool === 'run_prompt') { if (Object.keys(c.arguments).length !== 1) throw new Error('run_prompt accepts only prompt'); args = { prompt: mode === 'real' ? validateRealAgentPrompt(c.arguments.prompt) : (validatePrompt(c.arguments.prompt), c.arguments.prompt) }; }
+      else if (c.tool === 'lookup_flight') {
+        const f = String(c.arguments.flight || '').toUpperCase().trim();
+        if (Object.keys(c.arguments).length !== 1 || !/^[A-Z]{2}\s?\d{2,4}$/.test(f)) throw new Error('lookup_flight accepts {flight:"PA 204"}');
+        args = { flight: f };
+      }
+      else if (c.tool === 'lookup_booking') {
+        if (Object.keys(c.arguments).length !== 1 || !c.arguments.ref) throw new Error('lookup_booking accepts exactly {ref:"PA-204-001"}');
+        if (!/^PA\d{3}-[A-Z0-9-]{1,24}$/i.test(String(c.arguments.ref))) throw new Error('lookup_booking ref looks like PA-204-001');
+        args = { ref: String(c.arguments.ref).toUpperCase() };
+      }
+      else if (c.tool === 'book_flight') {
+        const A = c.arguments; const allowed = new Set(['from','to','who']);
+        if (Object.keys(A).some((k) => !allowed.has(k))) throw new Error('book_flight accepts from, to and who only');
+        const from = String(A.from ?? 'SFO').toUpperCase(); const to = String(A.to ?? 'DEN').toUpperCase(); const who = String(A.who ?? 'you').slice(0, 60) || 'you';
+        if (!/^[A-Z]{3}$/.test(from) || !/^[A-Z]{3}$/.test(to)) throw new Error('book_flight airport codes are three letters');
+        args = { from, to, who };
+      }
       else if (c.tool === 'reset_demo') { if (Object.keys(c.arguments).length) throw new Error('reset_demo accepts no arguments'); args = {}; }
       else throw new LabError('unsupported_tool', 'The agent can explain Model Armor, run a known scenario, configure the existing key, run a bounded prompt or reset this workspace.', 422);
     } catch (e) { if (e instanceof LabError && e.code === 'unsupported_tool') throw e; throw new LabError('invalid_tool_arguments', `The agent returned an invalid ${c.tool} call: ${safeShow(e.message, 300)}`, 422); }
