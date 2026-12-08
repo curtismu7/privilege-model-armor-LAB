@@ -529,6 +529,16 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
   // A docked Beat registers its deny only while its approval is still open (beatHost.js), so a granted or refused card is not a hold.
   const beatDeny = useRef(null);
   const [beatLive, setBeatLive] = useState(false);
+  // Criterion 25 (owner 2026-12-08): the Top Menu Reset performs Start over too. The shared
+  // top-menu dispatches `lab:top-menu-reset`; a lab that wires `onStartOver` gets the full
+  // behavior (held deny first when one is live, generation bump, UI + server conversation),
+  // once per click. Other labs' header Reset stays the only reset they need.
+  useEffect(() => {
+    if (typeof startOverFn !== "function") return undefined;
+    const on = () => { startOver(); };
+    window.addEventListener("lab:top-menu-reset", on);
+    return () => window.removeEventListener("lab:top-menu-reset", on);
+  });
   const beatHost = useMemo(() => ({ register(fn) {
     beatDeny.current = fn; setBeatLive(true);
     return () => { if (beatDeny.current === fn) { beatDeny.current = null; setBeatLive(false); } };

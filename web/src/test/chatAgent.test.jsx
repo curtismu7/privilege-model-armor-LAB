@@ -319,7 +319,9 @@ describe('the inspection explanation and conversational demo driver', () => {
     await user.click(screen.getByTestId('reset'));
     releaseAgent();
     await waitFor(() => expect(screen.queryByTestId('agent-busy')).not.toBeInTheDocument());
-    expect(lastReply()).toMatch(/clean prompt/i);
+    // Criterion 25 now makes a Top Menu Reset start over in the chat too (bridge 2026-12-08):
+    // the answer from the discarded in-flight request never appears, and no error is raised.
+    expect(screen.queryByTestId('turn-answer-text')).not.toBeInTheDocument();
     expect(screen.queryByTestId('agent-error')).not.toBeInTheDocument();
     releaseObs();
     await waitFor(() => expect(screen.getByTestId('reset-note')).toHaveTextContent(/Reset: the key is back/));
