@@ -199,7 +199,7 @@ export default function TopMenu({
     </button>
   );
   const resetNode = onReset && (
-    <button type="button" className="tbtn tbtn--squeeze hide-sm" data-testid="reset" onClick={onReset} title="Reset"><Icon d={ICONS.reset} /><span className="tbtn__label">Reset</span></button>
+    <button type="button" className="tbtn tbtn--squeeze hide-sm" data-testid="reset" onClick={() => { onReset(); try { window.dispatchEvent(new CustomEvent("lab:top-menu-reset")); } catch { /* headless */ } }} title="Reset"><Icon d={ICONS.reset} /><span className="tbtn__label">Reset</span></button>
   );
   const postmanNode = postman?.repo && postman?.slug && (
     <button
@@ -325,7 +325,7 @@ export default function TopMenu({
               ? <a className="tbtn" href={help.href} target="_blank" rel="noreferrer" onClick={help.onClick}>{help.label || "Help"}</a>
               : <button type="button" className="tbtn" onClick={() => { setSheetOpen(false); (help.onClick || (() => { window.location.hash = "#readme"; }))(); }}>{help.label || "Help"}</button>)}
             {version && <button type="button" className="tbtn" onClick={() => { setSheetOpen(false); onVersionClick(); }}>{version}</button>}
-            {onReset && <button type="button" className="tbtn" onClick={() => { setSheetOpen(false); onReset(); }}>Reset</button>}
+            {onReset && <button type="button" className="tbtn" onClick={() => { setSheetOpen(false); onReset(); try { window.dispatchEvent(new CustomEvent("lab:top-menu-reset")); } catch { /* headless */ } }}>Reset</button>}
           </div>
           {viewBody("sheet")}
         </nav>
