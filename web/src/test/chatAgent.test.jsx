@@ -28,8 +28,7 @@ const chip = async (user, label, { allowBusy = false } = {}) => {
     await waitFor(() => { if (screen.getByTestId('wtt-select').disabled) throw new Error('picker still busy'); });
   }
   await fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: opt.getAttribute('value') } });
-  await user.click(screen.getByTestId('composer-send'));
-  await waitFor(() => { if (replies() <= before) throw new Error('no reply yet'); });
+  await waitFor(() => { if (replies() <= before) throw new Error('no reply yet'); }, { timeout: 3000 });
 };
 const quickButton = (label) => screen.getByTestId('wtt-select').querySelector(`option[title="${label}"]`);
 
@@ -100,18 +99,28 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(document.body.textContent).not.toMatch(/Demo agent executed/);
   });
 
-  it('an All prompts pick fills the type box and sends nothing until Send', async () => {
+  it('an All prompts pick lands in the type box, then sends itself', async () => {
     const user = await h.mount({ page: 'agent' });
     await screen.findByTestId('prompt-scenario-clean-prompt-passes');
     fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'bookings' } });
     expect(screen.getByTestId('composer-input')).toHaveValue('Show me my bookings');
     expect(screen.getByTestId('composer-input')).toHaveFocus();
     expect(agentCalls()).toHaveLength(0);
-    await user.click(screen.getByTestId('composer-send'));
-    await waitFor(() => { if (!replies()) throw new Error('no reply yet'); });
+    await waitFor(() => { if (!replies()) throw new Error('no reply yet'); }, { timeout: 3000 });
+    expect(agentCalls()).toHaveLength(1);
     expect(agentCalls()[0].body).toEqual({ message: 'Show me my bookings' });
     expect(lastReply()).toMatch(/PA7K2Q: PA 214, Austin to Denver/);
     expect(screen.getByTestId('composer-input')).toHaveValue('');
+  });
+
+  it('editing the box before a picked prompt goes out calls the send off', async () => {
+    const user = await h.mount({ page: 'agent' });
+    await screen.findByTestId('prompt-bookings');
+    fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'bookings' } });
+    await user.type(screen.getByTestId('composer-input'), ' please');
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(agentCalls()).toHaveLength(0);
+    expect(screen.getByTestId('composer-input')).toHaveValue('Show me my bookings please');
   });
 
   it('text the agent cannot act on comes back as its question: nothing ran, no evidence, no key change', async () => {
