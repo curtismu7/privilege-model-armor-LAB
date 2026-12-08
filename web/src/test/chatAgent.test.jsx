@@ -156,7 +156,7 @@ describe('the inspection explanation and conversational demo driver', () => {
     await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
     await user.click(screen.getByTestId('composer-send'));
     await screen.findByTestId('agent-busy');
-    await user.click(screen.getByTestId('start-over'));
+    await user.click(screen.getByTestId('reset'));
     await screen.findByTestId('starters');
     expect(screen.getByTestId('composer-input')).not.toBeDisabled();
     expect(screen.queryByTestId('now-line')?.textContent || '').not.toContain('9 steps ran');
@@ -178,7 +178,9 @@ describe('the inspection explanation and conversational demo driver', () => {
     await nav(user, 'Demo agent');
     await screen.findByTestId('starters');
     expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
-    expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(0);
+    // The Top Menu Reset is the one entry point now: the lab's server reset runs once
+    // (not twice) and Start over clears the conversation in the same click.
+    expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(1);
   });
 
   it('Clear demo and header Reset preserve a floating agent and its pop-out while clearing the conversation', async () => {

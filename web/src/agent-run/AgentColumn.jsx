@@ -609,9 +609,9 @@ export default function AgentColumn({ agent, status = "ready", now: nowProp, bea
       </header>
       {/* criteria 24-25: steps or result only, and Start over; both stay usable while a beat is open */}
       <div className="agentcol__controls">
-        <button type="button" className="agentcol__startover" aria-disabled={soWhy ? "true" : undefined} aria-describedby={soWhy ? soHint : undefined} onClick={startOver} data-testid="start-over">
-          <Icon d={START_OVER_IC} /><span>Start over</span>
-        </button>
+        {/* Owner 2026-12-08: no separate Start over button — the Top Menu Reset starts over in
+            every wired chat (criterion 25). The Start over handler (above) still serves the
+            bridge event; soHint only stays as the sr-only explanation of that path. */}
         <span id={soHint} className="sr-only">{soWhy}</span>
         <label className="agentcol__switch">
           <input type="checkbox" role="switch" checked={showSteps} onChange={toggleSteps} aria-disabled={stepsForced ? "true" : undefined} data-testid="steps-switch" />
