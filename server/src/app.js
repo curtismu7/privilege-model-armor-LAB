@@ -30,13 +30,12 @@ import { buildTalkTrack } from './talkTrack.js';
 import { DIAGRAM_NAMES, buildDiagram, hasDiagram } from './diagramData.js';
 import { MAX_RUNS, STREAMS, buildRunRecord, decisionLine, eventsFor, eventsForPath, eventsForReal } from './runObs.js';
 import { agentHops } from './agentHops.js';
-import { BOOKINGS } from './bookings.js';
 import { exchangesFor } from './runTrace.js';
 import { RunObsError } from './runObservability.js';
 import { WorkspaceError, createWorkspaces, workspaceFrom } from './workspaces.js';
 import { REAL_LIMITS, createRealLanes, validateRealPrompt, validateRealTurns } from './realLanes.js';
 import { MODEL_ARMOR_EXPLANATION, describeActions, friendlyAgentError, parseMockRequest, asksForBookings, validateAgentMessage, validateToolCalls } from './chatAgent.js';
-import { lookupFlight, lookupBooking, bookNextFlight } from './travelData.js';
+import { lookupFlight, lookupBooking, bookNextFlight, allBookings } from './travelData.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { version } = JSON.parse(fs.readFileSync(path.join(HERE, '../package.json'), 'utf8'));
@@ -185,7 +184,7 @@ export function createApp({
           destination = '#agent'; continue;
         }
         if (tool === 'lookup_booking') {
-          const r = lookupBooking(args);
+          const r = lookupBooking({ ...args, booked: workspaces.peek(id)?.booked });
           if (!r.ok) throw new LabError('ambiguous_request', r.message, 422);
           actions.push({ tool, ok: true, outcome: 'booking', result: r.booking, source: source === 'real' ? 'real' : 'mock' });
           destination = '#agent'; continue;
@@ -193,11 +192,12 @@ export function createApp({
         if (tool === 'book_flight') {
           // One booking per request chain at most four actions overall (limit check lives upstream).
           runId = null;
-          const r = bookNextFlight({ from: args.from, to: args.to, who: args.who, source });
+          if (!ws) ws = wsOf(req, res);
+          const r = bookNextFlight({ ...args, booked: (ws.booked ??= []), source });
           actions.push({ tool, ok: true, outcome: 'booked', result: r.booking, source: source === 'real' ? 'real' : 'mock' });
           destination = '#agent'; continue;
         }
-        if (tool === 'show_bookings') { actions.push({ tool, ok: true, bookings: BOOKINGS, source: 'mock' }); continue; } // read-only: no workspace, no key, no run
+        if (tool === 'show_bookings') { actions.push({ tool, ok: true, bookings: allBookings(workspaces.peek(id)?.booked), source: 'mock' }); continue; } // read-only: no new workspace, no key, no run
         if (tool === 'reset_demo') {
           const existing = workspaces.peek(id); const cleared = existing ? existing.lab.runs.length + existing.lab.gatewayLog.length : 0;
           if (existing) workspaces.reset(id); ws = null;
