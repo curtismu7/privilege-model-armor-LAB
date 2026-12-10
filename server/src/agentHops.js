@@ -12,6 +12,7 @@ const TOOL_TITLE = {
   explain: () => 'Explain Model Armor',
   configure_key: () => 'Change the key\'s AI Guard provider settings',
   reset_demo: () => 'Reset this workspace',
+  show_bookings: () => 'Look up your bookings',
   run_prompt: (a) => (a.source === 'real' ? 'Send your prompt to the configured AI Guard provider route' : 'Run your prompt on the key'),
   run_scenario: () => 'Run the scenario', // its title is the step's fact: a full title does not fit a diagram label
 };
@@ -81,7 +82,7 @@ export function agentHops({ message, status, body = {}, language = null }) {
   for (const a of body.actions || []) {
     const source = a.source === 'real' ? 'real' : 'mock';
     if (a.tool === 'run_prompt' && source === 'real') { realInspectionHop(push, a.run || {}); continue; }
-    const result = a.tool === 'configure_key' ? { key: a.key, replaced: a.replaced } : a.tool === 'reset_demo' ? { cleared: a.cleared } : a.tool === 'explain' ? { explanation: a.explanation } : a.result ? a.result : { runId: a.runId, outcome: a.outcome };
+    const result = a.tool === 'configure_key' ? { key: a.key, replaced: a.replaced } : a.tool === 'reset_demo' ? { cleared: a.cleared } : a.tool === 'explain' ? { explanation: a.explanation } : a.tool === 'show_bookings' ? { bookings: a.bookings } : a.result ? a.result : { runId: a.runId, outcome: a.outcome };
     const args = a.tool === 'run_scenario' ? { scenarioId: a.scenarioId } : a.tool === 'configure_key' ? a.key : a.tool === 'run_prompt' ? { prompt: a.run?.prompt } : a.tool === 'explain' ? { topic: 'model-armor' } : a.tool === 'lookup_flight' ? { flight: a.result?.number } : a.tool === 'lookup_booking' ? { ref: a.result?.booking } : a.tool === 'book_flight' ? { flight: a.result?.flight, seat: a.result?.seat } : {};
     push({ kind: 'tool-call', title: (TOOL_TITLE[a.tool] || (() => 'Use a lab tool'))(a), from: 'agent', to: 'lab', verdict: a.ok ? 'ok' : 'error', source, request: { text: toolText(a.tool, args) }, response: { body: result }, fact: a.tool === 'run_scenario' && a.scenario?.title ? `${a.scenario.title} · ${a.outcome}` : a.outcome || (a.ok ? 'done' : 'failed') });
     if (a.tool === 'run_scenario') {

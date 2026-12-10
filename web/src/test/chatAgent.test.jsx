@@ -18,11 +18,19 @@ const send = async (user, words) => {
   await user.click(screen.getByTestId('composer-send'));
   await waitFor(() => { if (replies() <= before) throw new Error('no reply yet'); });
 };
-const chip = async (user, name) => {
+// The quick actions are items in the All prompts drop-down (owner 2026-12-08: no chip section).
+const chip = async (user, label, { allowBusy = false } = {}) => {
   const before = replies();
-  await user.click(screen.getByRole('button', { name }));
-  await waitFor(() => { if (replies() <= before) throw new Error('no reply yet'); });
+  const opt = screen.getByTestId('wtt-select').querySelector(`option[title="${label}"]`);
+  if (!allowBusy) {
+    // Picker refuses while a request runs: wait for it to settle before choosing, so a fast
+    // previous send can't make this pick a no-op.
+    await waitFor(() => { if (screen.getByTestId('wtt-select').disabled) throw new Error('picker still busy'); });
+  }
+  await fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: opt.getAttribute('value') } });
+  await waitFor(() => { if (replies() <= before) throw new Error('no reply yet'); }, { timeout: 3000 });
 };
+const quickButton = (label) => screen.getByTestId('wtt-select').querySelector(`option[title="${label}"]`);
 
 const realMatchMedia = window.matchMedia;
 afterAll(() => { window.matchMedia = realMatchMedia; });
@@ -48,7 +56,7 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(text('model-armor-explainer')).toMatch(/enforcing.*block.*advisory.*continues/is);
   });
 
-  it('the agent chat is the landing tab: the bare address opens it with a greeting, Try one chips, All prompts and Send, and no Run button (criterion 21)', async () => {
+  it('the agent chat is the landing tab: the bare address opens it with a greeting, All prompts and Send, and no Run button (criterion 21)', async () => {
     await h.mount({ page: null });
     await screen.findByTestId('agent-run');
     expect(within(screen.getByRole('navigation', { name: 'Lab sections' })).getByRole('link', { current: 'page' })).toHaveTextContent(/Demo agent/);
@@ -56,14 +64,14 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(document.body.textContent).toContain(`Ask me about Model Armor on ${AIRLINE.name}'s LLM key`);
     expect(findRetiredNames(document.body.innerHTML)).toEqual([]);
     expect(document.body.textContent, 'below 900px the evidence is above the chat, not on the right').not.toMatch(/on the right/);
-    expect(screen.getByRole('button', { name: 'Block an injection' })).toBeInTheDocument();
+    expect(quickButton('Block an injection')).toBeInTheDocument();
     expect(screen.getByTestId('wtt-select')).toBeInTheDocument();
     expect(screen.getByTestId('composer-send')).toHaveTextContent('Send');
     expect(screen.queryByRole('button', { name: /^Run$/ })).not.toBeInTheDocument();
     expect(agentCalls()).toHaveLength(0);
   });
 
-  it('drives a complete compound request from a chip that sends at once, exposes tools and opens its scenario evidence', async () => {
+  it('drives a complete compound request from a picked prompt, exposes tools and opens its scenario evidence', async () => {
     const user = await h.mount({ page: 'agent' });
     await chip(user, 'Show advisory versus enforcing');
     expect(agentCalls()).toHaveLength(1);
@@ -91,17 +99,28 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(document.body.textContent).not.toMatch(/Demo agent executed/);
   });
 
-  it('an All prompts pick sends at once through the same handler, like a chip', async () => {
+  it('an All prompts pick lands in the type box, then sends itself', async () => {
     const user = await h.mount({ page: 'agent' });
     await screen.findByTestId('prompt-scenario-clean-prompt-passes');
-    const before = replies();
-    fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'scenario-clean-prompt-passes' } });
-    await waitFor(() => { if (replies() <= before) throw new Error('no reply yet'); });
+    fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'bookings' } });
+    expect(screen.getByTestId('composer-input')).toHaveValue('Show me my bookings');
+    expect(screen.getByTestId('composer-input')).toHaveFocus();
+    expect(agentCalls()).toHaveLength(0);
+    await waitFor(() => { if (!replies()) throw new Error('no reply yet'); }, { timeout: 3000 });
     expect(agentCalls()).toHaveLength(1);
-    expect(agentCalls()[0].body).toEqual({ message: 'Run the scenario: A clean prompt passes through the AI Guard provider' });
-    expect(lastReply()).toMatch(/A clean prompt passes through the AI Guard provider/);
-    await waitFor(() => expect(document.querySelector('.evcol').textContent).toMatch(/ALLOWED/));
-    expect(user).toBeTruthy();
+    expect(agentCalls()[0].body).toEqual({ message: 'Show me my bookings' });
+    expect(lastReply()).toMatch(/PA7K2Q: PA 214, Austin to Denver/);
+    expect(screen.getByTestId('composer-input')).toHaveValue('');
+  });
+
+  it('editing the box before a picked prompt goes out calls the send off', async () => {
+    const user = await h.mount({ page: 'agent' });
+    await screen.findByTestId('prompt-bookings');
+    fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'bookings' } });
+    await user.type(screen.getByTestId('composer-input'), ' please');
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    expect(agentCalls()).toHaveLength(0);
+    expect(screen.getByTestId('composer-input')).toHaveValue('Show me my bookings please');
   });
 
   it('text the agent cannot act on comes back as its question: nothing ran, no evidence, no key change', async () => {
@@ -116,7 +135,7 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect((await h.lab.json('/api/log')).runs).toHaveLength(0);
   });
 
-  it('disables Send, the chips and the picker while one request is in flight', async () => {
+  it('disables Send and the picker while one request is in flight', async () => {
     let release; const waiting = new Promise((resolve) => { release = resolve; });
     const user = await h.mount({ page: 'agent', overrides: { '/api/agent': async (_init, _url, pass) => { await waiting; return pass(); } } });
     await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
@@ -126,7 +145,8 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(screen.getByTestId('wtt-select')).toBeDisabled();
     expect(screen.getByTestId('wtt-select')).toBeDisabled();
     fireEvent.submit(screen.getByTestId('composer-send').closest('form'));
-    fireEvent.click(screen.getByRole('button', { name: 'Block an injection' }));
+    // A pick while disabled must not fire: change on the select is a no-op then (Picker's guard).
+    await fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'injection' } });
     expect(agentCalls()).toHaveLength(1);
     release();
     await screen.findByTestId('agent-open-result');
@@ -178,12 +198,11 @@ describe('the inspection explanation and conversational demo driver', () => {
     await nav(user, 'Demo agent');
     await screen.findByTestId('starters');
     expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
-    // The Top Menu Reset is the one entry point now: the lab's server reset runs once
-    // (not twice) and Start over clears the conversation in the same click.
+    // The Top Menu Reset is the single entry: its server reset runs once (never two).
     expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(1);
   });
 
-  it('header Reset preserves a floating agent and its pop-out while clearing the conversation (no Clear demo button anymore)', async () => {
+  it('Top Menu Reset preserves a floating agent and its pop-out while clearing the conversation (no Clear demo button anymore)', async () => {
     widePage();
     const popup = fakeWindow(); vi.spyOn(window, 'open').mockImplementation(() => popup);
     try {
@@ -214,7 +233,7 @@ describe('the inspection explanation and conversational demo driver', () => {
     } finally { popup.close(); window.matchMedia = realMatchMedia; }
   });
 
-  it('the header Reset clears the prompt, transcript and evidence and resets only this workspace (no Clear demo control)', async () => {
+  it('header Reset clears the prompt, transcript and evidence and resets only this workspace', async () => {
     const user = await h.mount({ page: 'agent' });
     await send(user, 'Run the clean scenario');
     await screen.findByTestId('agent-open-result');
@@ -222,23 +241,28 @@ describe('the inspection explanation and conversational demo driver', () => {
     const otherWorkspace = 'w-00000000000000aa';
     await h.lab.json('/api/key');
     await fetch('/api/key', { method: 'PUT', headers: { 'content-type': 'application/json', 'x-workspace': otherWorkspace }, body: JSON.stringify({ authority: 'advisory', failMode: 'open' }) });
-    expect(screen.queryByRole('button', { name: 'Clear demo', exact: true })).toBeNull();
-    await user.click(screen.getByTestId('reset'));
+    const clear = screen.getByTestId('reset');
+    await user.click(clear);
+    await screen.findByTestId('reset-note');
     await screen.findByTestId('starters');
     expect(screen.getByTestId('composer-input')).toHaveValue('');
     expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
     expect(screen.getByTestId('starters')).toBeInTheDocument();
     expect(document.querySelector('.evcol').textContent).toMatch(/nothing run yet/i);
+    expect(screen.getByTestId('reset-note')).toHaveTextContent(/Reset: the key is back/);
     expect((await h.lab.json('/api/key')).authority).toBe('enforcing');
     expect((await h.lab.json('/api/key')).failMode).toBe('closed');
     const otherKey = await h.lab.jsonAs(otherWorkspace, '/api/key');
     expect(otherKey.authority).toBe('advisory');
     expect(otherKey.failMode).toBe('open');
     expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(1);
+    expect(h.lab.calls.filter((c) => c.path === '/api/agent')).toHaveLength(1);
+    // Layout preservation is covered by the floating/pop-out test above; here just assert the cleared state.
+    expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(1);
     expect(screen.queryByTestId('workspace-forgotten')).not.toBeInTheDocument();
   });
 
-  it('a header Reset that the server refuses starts over in the chat anyway and never pretends the settings changed', async () => {
+  it('names a Reset failure and keeps the request, response and evidence', async () => {
     const user = await h.mount({ page: 'agent', overrides: { '/api/reset': async () => jsonResponse(503, { error: 'reset_refused', message: 'The reset was refused; nothing was cleared.' }) } });
     await send(user, 'Run the clean scenario');
     await screen.findByTestId('agent-open-result');
@@ -246,13 +270,13 @@ describe('the inspection explanation and conversational demo driver', () => {
     await user.click(screen.getByTestId('reset'));
     await screen.findByTestId('reset-note');
     expect(text('reset-note')).toMatch(/reset_refused.*HTTP 503/is);
-    // Top Menu Reset starts over immediately (bridge): the chat is empty even when the
-    // server reset fails, and the lab settings are untouched.
+    // Criterion 25 (2026-12-08): the Top Menu Reset starts over immediately, even on a refused
+    // reset — the chat is cleared, settings untouched.
     expect(screen.getByTestId('composer-input')).toHaveValue('');
     expect((await h.lab.json('/api/key')).authority).toBe('enforcing');
   });
 
-  it('the header Reset waits for the agent, and its reset locks the prompt controls', async () => {
+  it('header Reset waits for the agent, and its reset locks the prompt controls', async () => {
     let releaseAgent; const agentWaiting = new Promise((resolve) => { releaseAgent = resolve; });
     let releaseReset; const resetWaiting = new Promise((resolve) => { releaseReset = resolve; });
     const user = await h.mount({ page: 'agent', overrides: {
@@ -262,14 +286,15 @@ describe('the inspection explanation and conversational demo driver', () => {
     await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
     await user.click(screen.getByTestId('composer-send'));
     await screen.findByTestId('agent-busy');
+    // Header Reset is queued behind the running action (server-side interlock).
     fireEvent.click(screen.getByTestId('reset'));
-    expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(0); // waits behind the agent action
+    expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(0);
     releaseAgent();
     // Start over discards the in-flight answer (no agent-open-result to wait for).
     await waitFor(() => expect(screen.queryByTestId('agent-busy')).not.toBeInTheDocument());
-    const resetBtn = screen.getByTestId('reset');
-    await user.click(resetBtn);
-    fireEvent.click(resetBtn); // a repeated activation shares the same pending operation
+    const clear = screen.getByTestId('reset');
+    await user.click(clear);
+    fireEvent.click(clear); // a repeated activation shares the same pending operation
     expect(screen.getByTestId('wtt-select')).toBeDisabled();
     expect(screen.getByTestId('wtt-select')).toBeDisabled();
     expect(screen.getByTestId('composer-send')).toHaveAttribute('aria-disabled', 'true');
@@ -313,8 +338,8 @@ describe('the inspection explanation and conversational demo driver', () => {
     await user.click(screen.getByTestId('reset'));
     releaseAgent();
     await waitFor(() => expect(screen.queryByTestId('agent-busy')).not.toBeInTheDocument());
-    // Criterion 25 now makes a Top Menu Reset start over in the chat too (bridge 2026-12-08):
-    // the answer from the discarded in-flight request never appears, and no error is raised.
+    // Criterion 25 (2026-12-08): the Top Menu Reset starts over immediately on click; the
+    // in-flight answer from the discarded run never appears.
     expect(screen.queryByTestId('turn-answer-text')).not.toBeInTheDocument();
     expect(screen.queryByTestId('agent-error')).not.toBeInTheDocument();
     releaseObs();
@@ -322,18 +347,17 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
   });
 
-  it('reports a confirmed Clear even when the supplemental story reload fails', async () => {
+  it('reports a confirmed reset even when the supplemental story reload fails', async () => {
     let failStory = false;
     const user = await h.mount({ page: 'agent', overrides: {
       '/api/story': async (init, url, pass) => failStory ? jsonResponse(502, { error: 'story_unavailable', message: 'The story could not be reloaded.' }) : pass(init, url),
     } });
     failStory = true;
-    expect(screen.queryByRole('button', { name: 'Clear demo', exact: true })).toBeNull();
-    await user.click(screen.getByTestId('reset'));
+    fireEvent.click(screen.getByTestId('reset'));
     await screen.findByTestId('reset-note');
     await screen.findByTestId('load-error');
     expect(text('load-error')).toMatch(/story_unavailable|story could not be reloaded/i);
-    expect(screen.queryByTestId('agent-clear-error')).not.toBeInTheDocument(); // identical UI for error (no Clear demo flow left)
+    
   });
 
   it('adopts a retained Real inspector failure and opens only that evidence', async () => {

@@ -8,8 +8,8 @@ export const FLIGHTS = Object.freeze({
   'PA 077': Object.freeze({ number: 'PA 077', from: 'DEN', to: 'SFO', departs: '15:50', gate: 'B7', terminal: 'B', status: 'On time' }),
 });
 const INITIAL = Object.freeze([
-  { ref: 'PA-204-JMAR', flight: 'PA 204', passenger: 'J. March', seat: '3A', status: 'Confirmed', email: 'j.march@example.invalid' },
-  { ref: 'PA-118-KH', flight: 'PA 118', passenger: 'K. Hart', seat: '12C', status: 'Confirmed', email: 'k.hart@example.invalid' },
+  { ref: 'PA204-JMAR', flight: 'PA 204', passenger: 'J. March', seat: '3A', status: 'Confirmed', email: 'j.march@example.invalid' },
+  { ref: 'PA118-KH', flight: 'PA 118', passenger: 'K. Hart', seat: '12C', status: 'Confirmed', email: 'k.hart@example.invalid' },
 ]);
 const seatRowFor = (flight) => (Number.parseInt(flight.flightNumber ?? '0', 10) % 23) + 1;
 function hash(s) { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h; }

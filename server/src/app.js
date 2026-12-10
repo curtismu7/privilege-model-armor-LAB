@@ -30,11 +30,12 @@ import { buildTalkTrack } from './talkTrack.js';
 import { DIAGRAM_NAMES, buildDiagram, hasDiagram } from './diagramData.js';
 import { MAX_RUNS, STREAMS, buildRunRecord, decisionLine, eventsFor, eventsForPath, eventsForReal } from './runObs.js';
 import { agentHops } from './agentHops.js';
+import { BOOKINGS } from './bookings.js';
 import { exchangesFor } from './runTrace.js';
 import { RunObsError } from './runObservability.js';
 import { WorkspaceError, createWorkspaces, workspaceFrom } from './workspaces.js';
 import { REAL_LIMITS, createRealLanes, validateRealPrompt, validateRealTurns } from './realLanes.js';
-import { MODEL_ARMOR_EXPLANATION, describeActions, friendlyAgentError, parseMockRequest, validateAgentMessage, validateToolCalls } from './chatAgent.js';
+import { MODEL_ARMOR_EXPLANATION, describeActions, friendlyAgentError, parseMockRequest, asksForBookings, validateAgentMessage, validateToolCalls } from './chatAgent.js';
 import { lookupFlight, lookupBooking, bookNextFlight } from './travelData.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -152,7 +153,7 @@ export function createApp({
     const answer = (status, body) => res.status(status).json({ ...body, hops: agentHops({ message: typeof req.body?.message === 'string' ? req.body.message : '', status, body, language }) });
     // A model that answered keeps its text when a later check refuses the turn.
     const said = () => (language?.assistantText ? { assistantText: language.assistantText } : {});
-    const reply = (extra = {}) => ({ source, languageSource: source === 'real' ? gateway.status().agent.protocol : 'deterministic-parser', actions, runId, evidenceSource, destination, explanation: MODEL_ARMOR_EXPLANATION, ...extra });
+    const reply = (extra = {}) => ({ source, languageSource: source === 'real' && language?.ran !== false ? gateway.status().agent.protocol : 'deterministic-parser', actions, runId, evidenceSource, destination, explanation: MODEL_ARMOR_EXPLANATION, ...extra });
     try {
       const message = validateAgentMessage(req.body);
       id = workspaceFrom(req); // all validation precedes lookup: bad text or provider output cannot allocate or evict a workspace
@@ -161,13 +162,14 @@ export function createApp({
       const initialWorkspace = workspaces.peek(id) || null;
       if (agentBusy.has(id)) throw new LabError('busy', 'Another demo-agent request is running in this workspace.', 429);
       agentBusy.add(id); busyId = id;
-      if (source === 'real' && !gateway.status().agent.available) throw new LabError('agent_not_available', gateway.status().agent.reason, 409);
+      const bookings = asksForBookings(message);
+      if (source === 'real' && !bookings && !gateway.status().agent.available) throw new LabError('agent_not_available', gateway.status().agent.reason, 409);
       // Provider proposals are validated wholly, before tools or workspace allocation, including the Real prompt bound and known scenarios.
-      language = { ran: true, ok: false, assistantText: null };
-      const proposal = source === 'real'
+      language = { ran: !(bookings && source === 'real'), ok: false, assistantText: null };
+      const proposal = source === 'real' && !bookings
         ? await gateway.agent(message, { availableTools: ['explain', 'run_scenario', 'configure_key', 'run_prompt', 'reset_demo'], scenarios: SCENARIOS.map((s) => ({ id: s.id, title: s.title })), inspectors: describeInspectors().map((i) => i.id), note: 'Use tools to operate the lab. The lab validates every action. Scenarios and teaching-key controls remain simulated; a run_prompt is Real only if the independent AI Guard provider lane answers.' })
         : validateToolCalls(parseMockRequest(message), (s) => s, 'mock');
-      language = { ran: true, ok: true, assistantText: proposal.assistantText ?? null };
+      language = { ran: language.ran, ok: true, assistantText: proposal.assistantText ?? null };
       if (gateway.mode.revision() !== revision) throw new LabError('mode_changed', 'The mode changed while the agent prepared its response. No actions were executed.', 409);
       // Pin an already established Real workspace from request start, without creating one for provider validation.
       let ws = source === 'real' && proposal.toolCalls.some((c) => c.tool !== 'reset_demo') ? initialWorkspace : null;
@@ -195,6 +197,7 @@ export function createApp({
           actions.push({ tool, ok: true, outcome: 'booked', result: r.booking, source: source === 'real' ? 'real' : 'mock' });
           destination = '#agent'; continue;
         }
+        if (tool === 'show_bookings') { actions.push({ tool, ok: true, bookings: BOOKINGS, source: 'mock' }); continue; } // read-only: no workspace, no key, no run
         if (tool === 'reset_demo') {
           const existing = workspaces.peek(id); const cleared = existing ? existing.lab.runs.length + existing.lab.gatewayLog.length : 0;
           if (existing) workspaces.reset(id); ws = null;
@@ -234,7 +237,7 @@ export function createApp({
           actions.push({ tool, ok: !out.error, outcome: out.outcome || (out.error ? 'error' : 'response'), runId, run: out, trace, source: source === 'real' ? 'real' : 'mock' }); destination = '#inspector';
         }
       }
-      answer(200, reply({ assistantText: proposal.assistantText || describeActions(actions, source) }));
+      answer(200, reply({ assistantText: proposal.assistantText || describeActions(actions, bookings ? 'mock' : source) }));
     } catch (e) {
       // Visitor words for a failed agent request, one place: the code stays as `error` and
       // the raw sentence is replaced by friendlyAgentError (the code and the observed Real
