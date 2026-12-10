@@ -13,7 +13,8 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
   it("the default Inspector page names the customer in its intro; another pack shows its own brand", async () => {
     const user = await h.mount();
     expect(text("head-intro")).toMatch(new RegExp(`^${AIRLINE.name} runs the passenger chat assistant through one LLM key\\. The key holds one AI Guard provider`));
-    await user.selectOptions(screen.getByTestId("vertical-select"), "finance");
+    await user.click(screen.getByTestId("view-menu"));
+    await user.click(screen.getByTestId("view-vertical-finance"));
     await waitFor(() => expect(text("head-intro")).toMatch(/^Fabrikam Bank runs the advisor briefing assistant through one LLM key\./));
     expect(text("head-intro")).not.toContain(RETIRED_AIRLINE_NAMES[0]);
   });
@@ -163,6 +164,7 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
 
   it("the version button opens THIS lab's notes (never another lab's release notes): Mock and the two independent Real lanes, the sourced claims, UNVERIFIED, no claim about detection, a Limits link", async () => {
     const user = await h.mount();
+    await user.click(screen.getByTestId("help-menu"));
     await user.click(screen.getByTestId("version"));
     const dialog = await screen.findByTestId("about-dialog");
     expect(screen.queryByTestId("release-notes")).toBeNull();

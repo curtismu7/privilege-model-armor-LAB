@@ -250,7 +250,8 @@ describe("Reset, the address and the first load", () => {
     const first = h.lab.calls.find((c) => c.path === "/api/story");
     expect(first.search).toBe("");
     expect(text("stories-for")).toContain("Test Brand Co");
-    expect(screen.getByTestId("vertical-select")).toHaveValue("health");
+    fireEvent.click(screen.getByTestId("view-menu"));
+    expect(screen.getByTestId("view-vertical-health")).toHaveAttribute("aria-pressed", "true");
     expect(h.lab.calls.find((c) => c.path === "/api/diagram")?.search ?? "").not.toMatch(/vertical=retail/);
   });
 });
@@ -288,7 +289,8 @@ describe("mode switch, vertical change and the address", () => {
     const user = await h.mount();
     await user.click(await screen.findByTestId("scenario-clean-prompt-passes"));
     await screen.findByTestId("verdict");
-    await user.selectOptions(screen.getByTestId("vertical-select"), "finance");
+    await user.click(screen.getByTestId("view-menu"));
+    await user.click(screen.getByTestId("view-vertical-finance"));
     await waitFor(() => expect(window.location.hash).toBe("#inspector"));
     await screen.findByTestId("scenarios");
     expect(h.lab.calls.filter((c) => c.method === "POST" && c.path.startsWith("/api/scenario/"))).toHaveLength(1);
