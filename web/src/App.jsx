@@ -42,6 +42,11 @@ const PAGE_INTRO = {
   stories: "Eleven stories as data, told for an invented company. Each one opens the scenario it teaches. The talk track is the script behind them.",
   limits: "Exactly what the release notes say, and what is this lab's own model.",
 };
+// The subject line every page opens with: Model Armor is a content inspector that examines
+// prompts and model responses and supplies findings (prompt injection, sensitive data, harmful
+// content, a malicious URL). This lab models it with deterministic rules, not Google Cloud
+// Model Armor; UNVERIFIED for detection behavior.
+const SUBJECT = 'Model Armor: a content inspector for prompts and responses. It reports findings (prompt injection, sensitive data, harmful content, a malicious URL); the LLM key’s policy decides what happens next. This lab models its behavior with fixed rules, not Google Cloud Model Armor — detection categories and enforcement behavior are UNVERIFIED lab models.';
 // Which talk-track items the presenter sees on each page (ids from the server's talkTrack). The AI Guard page shows the story of the scenario in view.
 const PRESENTER_TALK = { agent: ["demo-agent"], gemini: ["gemini-live-path"], vertex: ["vertex-ai-attached-service-account"], diagram: ["what-is-simulated-and-what-is-not"], limits: ["what-is-simulated-and-what-is-not"], stories: ["before-you-start"] };
 const THEME_KEY = "pma.theme";
@@ -152,7 +157,7 @@ export default function App() {
           </div>
         )}
         <p className={resetMsg ? "reset-note" : "sr-only"} role={/^(Clear demo|Reset) failed/.test(resetMsg) ? "alert" : "status"} aria-live="polite" data-testid={resetMsg.startsWith("Demo cleared") ? "agent-key-restored" : resetMsg.startsWith("Clear demo failed") ? "agent-clear-error" : "reset-note"}>{resetMsg}</p>
-        {!presenter && <div className="page-head"><p className="head__intro" data-testid="head-intro">{page === "inspector" && story?.cast?.castBrand ? `${visible(story.cast.castBrand)} runs ${visible(story.cast.castApp)} through one LLM key. ${PAGE_INTRO.inspector}` : typeof PAGE_INTRO[page] === "function" ? PAGE_INTRO[page](story?.cast) : PAGE_INTRO[page]}</p></div>}
+        {!presenter && <div className="page-head">{(page === "agent" || page === "inspector") && <p className="head__what" data-testid="head-what">{visible(SUBJECT)}</p>}<p className="head__intro" data-testid="head-intro">{page === "inspector" && story?.cast?.castBrand ? `${visible(story.cast.castBrand)} runs ${visible(story.cast.castApp)} through one LLM key. ${PAGE_INTRO.inspector}` : typeof PAGE_INTRO[page] === "function" ? PAGE_INTRO[page](story?.cast) : PAGE_INTRO[page]}</p></div>}
         {presenter && <PresenterSay say={say} heading={null} />}
         <div id={`panel-${page}`}>
           {lab.error && !story ? null : !story || !info ? <p className="muted" role="status">Loading...</p> : <View key={page === "agent" ? `${page}-${lab.invalidationEpoch}` : `${page}-${lab.epoch}`} lab={lab} onClear={page === "agent" ? () => reset("agent-clear") : undefined} conversationEpoch={page === "agent" ? lab.conversationEpoch : undefined} />}
