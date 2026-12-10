@@ -17,8 +17,8 @@ import { visible } from "../safeText";
 import ModelArmorExplainer from "../components/ModelArmorExplainer.jsx";
 import { markWorkspaceUnused } from "../workspace";
 import { Chip, Json } from "../components/Bits.jsx";
+import { mockThink } from "../typing.js";
 
-const PICK_SEND_MS = 600;
 const ADVISORY = "Make Model Armor advisory, run the advisory pair, then explain how Model Armor findings differ from key policy";
 // Owner 2026-12-08: the Try one chip section is gone. The All prompts drop-down is the one
 // chooser. The six quick actions the old chips offered live in the Quick group below.
@@ -174,10 +174,10 @@ export default function AgentPage({ lab, onClear, conversationEpoch = 0 }) {
   const [selected, setSelected] = useState(null);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState(""); // the controlled composer's text: the lab owns it so Clear can empty it
-  const [picked, setPicked] = useState(null); // a picked prompt waiting in the box to be sent
   const idRef = useRef(0);
   const runKeyRef = useRef(0);
   const generation = useRef(0);
+  useEffect(() => () => { generation.current += 1; }, []); // unmount discards a presentation wait just as Reset or a newer conversation does
   const issues = useRef({ runAgent: lab.runAgent, abandonAgent: lab.abandonAgent, adoptAgentResult: lab.adoptAgentResult, reload: lab.reload });
   issues.current = { runAgent: lab.runAgent, abandonAgent: lab.abandonAgent, adoptAgentResult: lab.adoptAgentResult, reload: lab.reload };
   const real = lab.source === "real";
@@ -204,6 +204,8 @@ export default function AgentPage({ lab, onClear, conversationEpoch = 0 }) {
       try {
         const r = await postAgent(text);
         if (!current()) return;
+        // Only Mock performs on the presentation clock. Test runs and Real skip it; Reset, unmount or a later answer discards it.
+        if (!await mockThink({ source: lab.source, test: import.meta.env.MODE === "test", current })) return;
         const answer = r.body?.actions ? r.body : { error: r.body?.error || "agent_unavailable", message: r.body?.message || `The agent did not answer (HTTP ${r.status}).` };
         const hops = Array.isArray(r.body?.hops) ? r.body.hops : [];
         // A request the agent could not read is its question back to you: nothing ran, the last run stays in the evidence.
@@ -222,14 +224,7 @@ export default function AgentPage({ lab, onClear, conversationEpoch = 0 }) {
     });
   };
 
-  // The visitor sees the picked words land in the box before they run. Editing or clearing the box first calls the send off.
-  useEffect(() => {
-    if (picked === null) return undefined;
-    if (draft !== picked) { setPicked(null); return undefined; }
-    const timer = setTimeout(() => { setPicked(null); ask(); }, PICK_SEND_MS);
-    return () => clearTimeout(timer);
-  }, [picked, draft]); // eslint-disable-line react-hooks/exhaustive-deps
-
+  // The shared composer types a picked prompt, holds it, then calls the same ask used by Send and Enter.
   // Clear (lab-owned, UI only): empties the composer draft and the transcript, and puts
   // the evidence back to its starter state. Nothing server-side is touched — the key, the
   // last run and the workspace evidence stay exactly as they were (Reset is that job).
@@ -306,7 +301,7 @@ export default function AgentPage({ lab, onClear, conversationEpoch = 0 }) {
           starter={{ title: brand ? `Ask me about Model Armor on ${brand}'s LLM key` : "Ask me about Model Armor on the LLM key", blurb: "Type what you want in your own words, or pick a prompt below. I can show your bookings, explain Model Armor, change the key's AI Guard provider, authority, failure mode or timeout, run any of the eleven scenarios or your own prompt, and reset this workspace. The lab validates and runs each step; the evidence shows every call." }}
           turns={turnsForColumn}
           scrollKey={last?.id}
-          picker={{ heading: "All prompts", label: "All prompts", groups: groups.map((g) => ({ ...g, items: g.items.map((it) => ({ ...it, testId: `prompt-${it.id}`, onPick: () => { setDraft(it.text); setPicked(it.text); } })) })) }}
+          picker={{ heading: "All prompts", label: "All prompts", fillInput: true, groups: groups.map((g) => ({ ...g, items: g.items.map((it) => ({ ...it, testId: `prompt-${it.id}` })) })) }}
           composer={{ kind: "chat", value: draft, onChange: setDraft, onSubmit: ask, running: busy || lab.busy, maxLength: 2000, placeholder: "Try: run the injection scenario", history: turns.map((t) => t.you) }} />}
         evidence={<EvidenceColumn
           hops={run.hops} shown={live.shown} started={live.revealed > 0} selected={selected} onSelect={setSelected} onCloseDetail={() => setSelected(null)}
