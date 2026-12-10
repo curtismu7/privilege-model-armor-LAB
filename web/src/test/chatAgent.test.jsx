@@ -439,6 +439,52 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(within(document.body).queryByText(/Demo agent executed/)).not.toBeInTheDocument();
   });
 
+  it('navigating away during a request keeps its completed run in AI Guard without restoring the old chat', async () => {
+    let release; const waiting = new Promise((resolve) => { release = resolve; });
+    const user = await h.mount({ page: 'agent', overrides: { '/api/agent': async (_init, _url, pass) => {
+      await waiting;
+      return pass();
+    } } });
+    await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
+    await user.click(screen.getByTestId('composer-send'));
+    await screen.findByTestId('agent-busy');
+    await nav(user, 'AI Guard');
+    await screen.findByTestId('result-empty');
+    await act(async () => { release(); });
+    await screen.findByTestId('scenario-card');
+    expect(screen.queryByTestId('result-empty')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('composer-input')).not.toBeInTheDocument();
+    expect(h.lab.calls.filter((c) => c.path === '/api/run-observability' && c.search).at(-1).search).toMatch(/runId=run-m0/);
+  });
+
+  it('an old request discarded by a mode switch cannot invalidate the next run evidence', async () => {
+    let release; const waiting = new Promise((resolve) => { release = resolve; });
+    let source = 'real'; let calls = 0;
+    const user = await h.mount({ page: 'agent', overrides: {
+      '/api/info': async (_init, _url, pass) => { const r = await pass(); return jsonResponse(200, { ...(await r.json()), source, realAvailable: true }); },
+      '/api/mode': async () => { source = 'mock'; return jsonResponse(200, { source }); },
+      '/api/agent': async (init, url, pass) => {
+        calls += 1;
+        if (calls > 1) return pass(init, url);
+        await waiting;
+        return jsonResponse(200, { source: 'real', assistantText: 'Old Real answer', runId: 'old-real-run', actions: [{ tool: 'run_prompt', ok: true, outcome: 'ok', runId: 'old-real-run', run: { source: 'real', status: 200, outcome: 'permitted', findings: [] }, trace: null, source: 'real' }], hops: [] });
+      },
+    } });
+    await user.type(screen.getByTestId('composer-input'), 'Run this prompt: old Real request');
+    await user.click(screen.getByTestId('composer-send'));
+    await screen.findByTestId('agent-busy');
+    await user.click(screen.getByTestId('mode-mock'));
+    await waitFor(() => expect(screen.getByTestId('mode')).toHaveTextContent('Mock'));
+    await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
+    await user.click(screen.getByTestId('composer-send'));
+    await act(async () => { release(); });
+    await waitFor(() => expect(screen.queryByTestId('agent-busy')).not.toBeInTheDocument());
+    await nav(user, 'AI Guard');
+    await screen.findByTestId('scenario-card');
+    expect(screen.queryByTestId('real-inspector-result')).not.toBeInTheDocument();
+    expect(calls).toBe(2);
+  });
+
   // Review S1/S5 (PR #15): a scenario can refuse or fail one call and go on to another. The Now line, the header tag and the banner must tell the
   // same story: the run's last gateway answer decides it, and an earlier refusal is named, not taken for where the run stopped.
   const ANSWER = (x) => x.kind === 'gateway-answer' || x.kind === 'real-inspection';
@@ -541,6 +587,25 @@ describe('the inspection explanation and conversational demo driver', () => {
     // a new send still works after a clear
     await send(user, 'Run the clean scenario');
     await waitFor(() => expect(replies()).toBeGreaterThan(0));
+  });
+
+  it.each([['during typing', 400], ['during the 600ms hold', 1300]])('Clear chat cancels a picked prompt %s, with no late restore or send', async (_phase, elapsed) => {
+    const animated = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    try {
+      await h.mount({ page: 'agent' });
+      await screen.findByTestId('prompt-bookings');
+      vi.useFakeTimers();
+      fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'bookings' } });
+      await act(() => vi.advanceTimersByTimeAsync(elapsed));
+      expect(screen.getByTestId('composer-input')).toHaveValue('Show me my bookings'.slice(0, elapsed < 1000 ? Math.ceil(elapsed / 25) : undefined));
+      fireEvent.click(screen.getByTestId('agent-clear'));
+      expect(screen.getByTestId('composer-input')).toHaveValue('');
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      expect(screen.getByTestId('composer-input')).toHaveValue('');
+      expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
+      expect(agentCalls()).toHaveLength(0);
+    } finally { window.matchMedia = animated; vi.useRealTimers(); }
   });
 
   it('Clear chat is disabled while a request runs', async () => {
