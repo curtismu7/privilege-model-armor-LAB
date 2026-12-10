@@ -189,7 +189,7 @@ describe("the page shows it", () => {
     await waitFor(() => expect(text("key-saved-view")).toMatch(/enforcing/), { timeout: 8000 });
   });
 
-  it("(f) a forgotten workspace noticed by a call that is not a run clears the stale result and observability, and loads the defaults", async () => {
+  it("(f) a forgotten workspace noticed by a call that is not a run clears the stale result and observability, and loads the defaults quietly", async () => {
     const user = await h.mount();
     await user.click(await screen.findByTestId("scenario-clean-prompt-passes"));
     await screen.findByTestId("verdict");

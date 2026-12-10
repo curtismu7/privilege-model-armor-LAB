@@ -36,6 +36,7 @@ import { RunObsError } from './runObservability.js';
 import { WorkspaceError, createWorkspaces, workspaceFrom } from './workspaces.js';
 import { REAL_LIMITS, createRealLanes, validateRealPrompt, validateRealTurns } from './realLanes.js';
 import { MODEL_ARMOR_EXPLANATION, describeActions, friendlyAgentError, parseMockRequest, asksForBookings, validateAgentMessage, validateToolCalls } from './chatAgent.js';
+import { lookupFlight, lookupBooking, bookNextFlight } from './travelData.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const { version } = JSON.parse(fs.readFileSync(path.join(HERE, '../package.json'), 'utf8'));
@@ -177,6 +178,25 @@ export function createApp({
         if (source === 'real' && gateway.mode.revision() !== revision) throw new LabError('mode_changed', 'The mode changed while the agent ran. The proposal was not completed.', 409);
         if (ws) original();
         if (tool === 'explain') { actions.push({ tool, ok: true, explanation: MODEL_ARMOR_EXPLANATION }); if (destination === '#agent') destination = '#inspector'; continue; }
+        if (tool === 'lookup_flight') {
+          const r = lookupFlight(args);
+          if (!r.ok) throw new LabError('ambiguous_request', r.message, 422);
+          actions.push({ tool, ok: true, outcome: 'status', result: r.lookup, source: source === 'real' ? 'real' : 'mock' });
+          destination = '#agent'; continue;
+        }
+        if (tool === 'lookup_booking') {
+          const r = lookupBooking(args);
+          if (!r.ok) throw new LabError('ambiguous_request', r.message, 422);
+          actions.push({ tool, ok: true, outcome: 'booking', result: r.booking, source: source === 'real' ? 'real' : 'mock' });
+          destination = '#agent'; continue;
+        }
+        if (tool === 'book_flight') {
+          // One booking per request chain at most four actions overall (limit check lives upstream).
+          runId = null;
+          const r = bookNextFlight({ from: args.from, to: args.to, who: args.who, source });
+          actions.push({ tool, ok: true, outcome: 'booked', result: r.booking, source: source === 'real' ? 'real' : 'mock' });
+          destination = '#agent'; continue;
+        }
         if (tool === 'show_bookings') { actions.push({ tool, ok: true, bookings: BOOKINGS, source: 'mock' }); continue; } // read-only: no workspace, no key, no run
         if (tool === 'reset_demo') {
           const existing = workspaces.peek(id); const cleared = existing ? existing.lab.runs.length + existing.lab.gatewayLog.length : 0;
