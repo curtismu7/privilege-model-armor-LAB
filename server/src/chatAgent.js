@@ -20,7 +20,7 @@ export const MAX_AGENT_CALLS = 4;
 // promises a pass: every branch keeps "nothing ran / no mock answer was substituted" where
 // the original said it.
 export function friendlyAgentError(code, message = '') {
-  const m = String(message ?? '');
+  const m = safeShow(String(message ?? ''), 2000);
   // The lane (realLanes.js) already words the failures it can see up close — a gateway 429
   // wrapped in the lane's 502, for one. Pass those through untouched.
   if (code === 'agent_provider_error' && /rate-limited right now/.test(m)) return m;
@@ -31,6 +31,7 @@ export function friendlyAgentError(code, message = '') {
     return 'The agent route did not provide a usable response. Nothing ran, and no mock answer was substituted.';
   }
   if (code === 'malformed_agent_response') return 'The agent route answered with something the lab could not use. Nothing ran, and no mock answer was substituted.';
+  if (code === 'invalid_key_config' || code === 'invalid_tool_arguments') return 'The agent selected an operation with invalid arguments. Nothing ran.';
   if (code === 'busy') return 'Another request is still running in this workspace. Wait for it to finish, then send again.';
   if (code === 'mode_changed' || code === 'workspace_reset') return 'The lab changed while the agent worked, so nothing was applied. Send the request again.';
   return message; // agent_not_available and the 422 refusals already read as visitor text
@@ -238,7 +239,7 @@ export function validateToolCalls(body, scrub = (s) => s, mode = 'real') {
       else if (c.tool === 'show_bookings') { if (Object.keys(c.arguments).length) throw new Error('show_bookings accepts no arguments'); args = {}; }
       else if (c.tool === 'reset_demo') { if (Object.keys(c.arguments).length) throw new Error('reset_demo accepts no arguments'); args = {}; }
       else throw new LabError('unsupported_tool', 'The agent can explain Model Armor, run a known scenario, configure the existing key, run a bounded prompt, show your bookings or reset this workspace.', 422);
-    } catch (e) { if (e instanceof LabError && e.code === 'unsupported_tool') throw e; throw new LabError('invalid_tool_arguments', `The agent returned an invalid ${c.tool} call: ${safeShow(e.message, 300)}`, 422); }
+    } catch (e) { if (e instanceof LabError && e.code === 'unsupported_tool') throw e; throw new LabError('invalid_tool_arguments', 'The agent selected an operation with invalid arguments. Nothing ran.', 422); }
     return { tool: c.tool, arguments: args };
   });
   return { assistantText: body.assistantText === undefined ? null : safeShow(scrub(body.assistantText, 2000), 2000), toolCalls };
@@ -246,7 +247,7 @@ export function validateToolCalls(body, scrub = (s) => s, mode = 'real') {
 
 export function readAgentSettings(env = {}, { allowLoopback = false, parseUrl }) {
   const raw = String(env.PMA_AGENT_URL ?? '').trim(); const key = String(env.PMA_LLM_VIRTUAL_KEY ?? '').trim(); const model = String(env.PMA_AGENT_MODEL ?? '').trim();
-  if (!raw && !key) return { available: false, reason: 'Demo agent Real needs PMA_AGENT_URL (an explicit HTTPS URL including its path), PMA_AGENT_MODEL and PMA_LLM_VIRTUAL_KEY. Set them in this lab’s own .env, then recreate the container.', host: null, url: null, model: null, secret: null, protocol: AGENT_PROTOCOL };
+  if (!raw && !key) return { available: false, reason: 'Ping Air Agent Real needs PMA_AGENT_URL (an explicit HTTPS URL including its path), PMA_AGENT_MODEL and PMA_LLM_VIRTUAL_KEY. Set them in this lab’s own .env, then recreate the container.', host: null, url: null, model: null, secret: null, protocol: AGENT_PROTOCOL };
   if (!raw) return { available: false, reason: 'PMA_AGENT_URL is not set: the demo agent needs an explicit HTTPS URL and path.', host: null, url: null, model: null, secret: null, protocol: AGENT_PROTOCOL };
   if (!key) return { available: false, reason: 'PMA_LLM_VIRTUAL_KEY is needed for the demo agent request.', host: null, url: null, model: null, secret: null, protocol: AGENT_PROTOCOL };
   if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/.test(model)) return { available: false, reason: 'PMA_AGENT_MODEL must be a model name of at most 100 approved characters.', host: null, url: null, model: null, secret: null, protocol: AGENT_PROTOCOL };

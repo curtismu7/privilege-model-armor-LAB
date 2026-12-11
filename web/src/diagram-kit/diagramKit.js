@@ -168,9 +168,11 @@ const CLEAR = 4;                                           // px of air kept bet
  *               estimated from the text)
  * @param boxes  [{ x, y, w, h }] every box on the canvas
  * @param fontPx the label font size (bigger in presenter mode)
+ * @param compactGrid true only for an automatically placed phone supplied graph; fits short captions
+ *                    between actor rows instead of making the complete actor grid tiny
  * @returns Map id -> { x, y, w, h } centre and size; an arrow with no text gets no label
  */
-export function placeLabels({ edges, boxes, fontPx = 11 }) {
+export function placeLabels({ edges, boxes, fontPx = 11, compactGrid = false }) {
   const placed = []; const out = new Map();
   for (const e of edges) {
     if (!e.text) continue;
@@ -179,18 +181,34 @@ export function placeLabels({ edges, boxes, fontPx = 11 }) {
     const step = h + 4;
     const sides = [...new Set([e.prefer ?? 0, ...SIDE_STEPS.map((k) => k * step)])];
     let best = null; let bestScore = Infinity;
-    search: for (const side of sides) {
+    const rowYs = [...new Set(boxes.map((b) => b.y))].sort((a, b) => a - b);
+    const rows = rowYs.map((y) => ({ y, bottom: Math.max(...boxes.filter((b) => b.y === y).map((b) => b.y + b.h)) }));
+    const gridY = [...new Set([rows[0]?.y - h / 2 - 8, ...rows.map((row, i) => (row.bottom + (rows[i + 1]?.y ?? row.bottom + 24)) / 2)])].filter(Number.isFinite);
+    const minBoxX = Math.min(...boxes.map((b) => b.x)), maxBoxX = Math.max(...boxes.map((b) => b.x + b.w));
+    const centres = [...new Set([...boxes.map((b) => b.x)].sort((a, b) => a - b))].map((x) => x + (boxes[0]?.w ?? 100) / 2);
+    if (compactGrid) {
+      const cellY = [rows[0].y - h - 4, ...rows.flatMap((row, i) => [row.bottom + 4, i < rows.length - 1 ? rows[i + 1].y - h - 4 : null].filter((y) => y !== null)), rows.at(-1).bottom + 4];
+      const slots = [];
+      for (const y of cellY) for (const centre of centres) slots.push({ x: centre - w / 2, y, w, h });
+      const free = slots.filter((r) => boxes.every((b) => !area(r, b)) && placed.every((q) => !hits(r, q, 3)));
+      if (free.length) best = free.sort((a, b) => Math.hypot(a.x + w / 2 - (e.from[0] + e.to[0]) / 2, a.y + h / 2 - (e.from[1] + e.to[1]) / 2) - Math.hypot(b.x + w / 2 - (e.from[0] + e.to[0]) / 2, b.y + h / 2 - (e.from[1] + e.to[1]) / 2))[0];
+    }
+    search:
+    if (!best) for (const side of sides) {
       for (const t of T) {
         const [px, py] = pointAt(curve, t);
-        const r = { x: px - w / 2, y: py + side - h / 2, w, h };
-        const padded = { x: r.x - CLEAR, y: r.y - CLEAR, w: w + 2 * CLEAR, h: h + 2 * CLEAR };
-        const onBox = boxes.reduce((sum, b) => sum + area(padded, b), 0) / (padded.w * padded.h);   // share of the label (with its air) on a box
-        const onLabel = placed.filter((q) => hits(r, q, 3)).length;
-        const score = onBox * 8 + onLabel * 5 + Math.abs(side) / step * 0.3 + Math.abs(t - 0.5);
-        if (score < bestScore) { best = r; bestScore = score; }
-        if (!onBox && !onLabel) { best = r; break search; }
+        for (const dx of [0, -40, 40, -80, 80, -120, 120, -160, 160]) {
+          const r = { x: px - w / 2 + dx, y: py + side - h / 2, w, h };
+          const padded = { x: r.x - CLEAR, y: r.y - CLEAR, w: w + 2 * CLEAR, h: h + 2 * CLEAR };
+          const onBox = boxes.reduce((sum, b) => sum + area(padded, b), 0) / (padded.w * padded.h);
+          const onLabel = placed.filter((q) => hits(r, q, 3)).length;
+          const score = onBox * 80 + onLabel * 60 + Math.abs(side) / step * 0.3 + Math.abs(t - 0.5) + Math.abs(dx) / 1000;
+          if (score < bestScore) { best = r; bestScore = score; }
+          if (!onBox && !onLabel) { best = r; break search; }
+        }
       }
     }
+    if (compactGrid && best && boxes.some((b) => area(best, b))) continue;
     placed.push(best);
     out.set(e.id, { x: best.x + w / 2, y: best.y + h / 2, w, h });
   }

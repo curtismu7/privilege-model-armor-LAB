@@ -275,6 +275,24 @@ test('AGENT: partial failures retain and name only actions already completed', a
   } finally { await lab.close(); await f.close(); }
 });
 
+test('REAL AGENT: a rejected later key field is not echoed in visitor error or agent evidence', async () => {
+  const field = 'pii-email@example.invalid';
+  const f = await agentFake(({ res }) => {
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ toolCalls: [{ tool: 'explain', arguments: { topic: 'model-armor' } }, { tool: 'configure_key', arguments: { [field]: 'unaccepted', inspector: 'model-armor' } }, { tool: 'run_scenario', arguments: { scenarioId: 'clean-prompt-passes' } }] }));
+  });
+  const lab = await startLab({ env: envFor(f.url), gatewayTestOverride: OVERRIDE });
+  try {
+    const r = await lab.send('POST', '/api/agent', { message: 'Configure twice, then run' });
+    assert.equal(r.status, 422, r.text);
+    assert.equal(r.json.error, 'invalid_tool_arguments');
+    assert.deepEqual(r.json.actions, []);
+    assert.match(r.json.message, /invalid arguments/);
+    assert.ok(!r.text.includes(field));
+    assert.ok(!JSON.stringify(r.json.hops).includes(field));
+  } finally { await lab.close(); await f.close(); }
+});
+
 test('REAL AGENT: a mode change during the inspector drops its result and stops later actions', async () => {
   const agent = await agentFake(({ res }) => {
     res.writeHead(200, { 'content-type': 'application/json' });
@@ -380,7 +398,7 @@ test('REAL AGENT: unavailable, bad tool, malformed response and HTTP failure are
   try { const r = await unavailable.send('POST', '/api/agent', { message: 'run clean' }); assert.equal(r.status, 409); assert.equal(r.json.error, 'agent_not_available'); } finally { await unavailable.close(); }
   for (const [name, answer, status, code] of [
     ['unsupported', { toolCalls: [{ tool: 'shell', arguments: { command: 'no' } }] }, 422, 'unsupported_tool'],
-    ['malformed', { toolCalls: [{ tool: 'run_scenario', arguments: { scenarioId: 'unknown' } }] }, 422, 'invalid_tool_arguments'],
+    ['malformed', { toolCalls: [{ tool: 'run_scenario', arguments: { scenarioId: 'visitor+pii@mail.example', card: '4111 1111 1111 1111', key: KEY } }] }, 422, 'invalid_tool_arguments'],
     ['http', { error: 'upstream refused' }, 502, 'agent_provider_error'],
     ['response-fields', { toolCalls: [{ tool: 'explain', arguments: { topic: 'model-armor' } }], unexpected: true }, 502, 'malformed_agent_response'],
     ['credential-prose', { assistantText: 'uses a token', toolCalls: [{ tool: 'run_scenario', arguments: { scenarioId: 'unknown' } }] }, 422, 'invalid_tool_arguments'],
@@ -389,6 +407,10 @@ test('REAL AGENT: unavailable, bad tool, malformed response and HTTP failure are
     const lab = await startLab({ env: envFor(f.url), gatewayTestOverride: OVERRIDE });
     try {
       const r = await lab.send('POST', '/api/agent', { message: 'run clean' }); assert.equal(r.status, status, `${name}: ${r.text}`); assert.equal(r.json.error, code); assert.equal((await lab.get('/api/log')).json.runs.length, 0); assert.equal(f.seen.length, 1);
+      if (name === 'malformed') {
+        assert.equal(r.json.message, 'The agent selected an operation with invalid arguments. Nothing ran.');
+        assert.ok(!r.text.includes('visitor+pii@mail.example') && !r.text.includes('4111 1111 1111 1111') && !r.text.includes(KEY));
+      }
     } finally { await lab.close(); await f.close(); }
   }
 });

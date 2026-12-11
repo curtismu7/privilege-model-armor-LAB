@@ -1,3 +1,4 @@
+# sha256 of the vendored shared package (subset: files this lab carries).
 f00d25e417ba986af33d928d174dd060d6b25e8ceb9f3205b33b5ec0b1b90ccd  ReleaseNotes.jsx
 12d1fcb409d14836c2f990bbe032791633ef55f612e3587c67a219ab20929888  ShellBar.jsx
 71f0d52f9b24f1ac460447797bb2f3671a5eca20748dd245ebd9b925dfde0f35  TopMenu.jsx

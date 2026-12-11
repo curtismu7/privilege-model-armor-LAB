@@ -70,7 +70,7 @@ export function agentHops({ message, status, body = {}, language = null }) {
   const push = (h) => { const hop = { n: hops.length + 1, ...h, mock: h.source === 'mock' }; hops.push(hop); return hop; };
   const real = body.source === 'real';
   const lang = real ? 'real' : 'mock';
-  push({ kind: 'agent-request', title: 'Send your request to the demo agent', from: 'page', to: 'agent', verdict: 'ok', source: lang, request: { method: 'POST', url: '/api/agent', headers: { 'content-type': 'application/json' }, body: { message: typeof message === 'string' ? safeShow(message, MAX_AGENT_MESSAGE) : '' } }, note: 'Reconstructed by the server from the request it received (method, path and JSON body, masked); the page\'s own HTTP request is not recorded.' });
+  push({ kind: 'agent-request', title: 'Send your request to Ping Air Agent', from: 'page', to: 'agent', verdict: 'ok', source: lang, request: { method: 'POST', url: '/api/agent', headers: { 'content-type': 'application/json' }, body: { message: typeof message === 'string' ? safeShow(message, MAX_AGENT_MESSAGE) : '' } }, note: 'Reconstructed by the server from the request it received (method, path and JSON body, masked); the page\'s own HTTP request is not recorded.' });
   if (language?.ran && real) {
     push({ kind: 'agent-model', title: 'Ask the agent model which tools to use', from: 'agent', to: 'llm', verdict: language.ok ? 'ok' : 'error', source: 'real',
       request: { text: `No recorded request line: the lab does not keep a copy of the request it sent to the configured agent route (${body.languageSource || 'agent protocol'}).` },

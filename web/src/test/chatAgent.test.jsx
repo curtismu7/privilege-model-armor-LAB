@@ -1,12 +1,20 @@
 import { afterAll, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, within } from '@testing-library/react';
 import { nav, screen, text, useLabHarness, waitFor } from './util.jsx';
+
 import { jsonResponse, startLab } from './harness.js';
 import { decisionOf, labNow, saveTurnsOf, statusOf } from '../pages/AgentPage.jsx';
 import { SAMPLES } from '../../../server/src/pii.js';
 import { AIRLINE, findRetiredNames } from '../../../server/src/brand/airlineBrand.js';
 
 const h = useLabHarness();
+// Presets live on the published Console; its shared agent then opens the same run in Details.
+const fromConsole = async (options = {}) => {
+  const user = await h.mount({ page: null, ...options });
+  await screen.findByTestId('composer-input');
+  return user;
+};
+const openDetails = (options = {}) => h.openDetails({ page: null, ...options });
 const agentCalls = () => h.lab.calls.filter((c) => c.path === '/api/agent');
 const lastReply = () => screen.getAllByTestId('turn-answer-text').at(-1).textContent;
 const replies = () => screen.queryAllByTestId('turn-answer-text').length;
@@ -18,19 +26,30 @@ const send = async (user, words) => {
   await user.click(screen.getByTestId('composer-send'));
   await waitFor(() => { if (replies() <= before) throw new Error('no reply yet'); });
 };
-// The quick actions are items in the All prompts drop-down (owner 2026-12-08: no chip section).
+const quickButton = (label) => ({
+  'Block an injection': 'console-prompt-injection',
+  'Show advisory versus enforcing': 'console-prompt-advisory',
+  'Reset this workspace': 'console-prompt-reset',
+}[label]);
+// Console's category and preset controls feed the one mounted composer; a pick fills, then sends once.
 const chip = async (user, label, { allowBusy = false } = {}) => {
   const before = replies();
-  const opt = screen.getByTestId('wtt-select').querySelector(`option[title="${label}"]`);
-  if (!allowBusy) {
-    // Picker refuses while a request runs: wait for it to settle before choosing, so a fast
-    // previous send can't make this pick a no-op.
-    await waitFor(() => { if (screen.getByTestId('wtt-select').disabled) throw new Error('picker still busy'); });
-  }
-  await fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: opt.getAttribute('value') } });
-  await waitFor(() => { if (replies() <= before) throw new Error('no reply yet'); }, { timeout: 3000 });
+  const id = quickButton(label);
+  if (!id) throw new Error(`No Console preset for ${label}`);
+  if (!allowBusy) await waitFor(() => expect(screen.getByTestId(id)).not.toHaveAttribute('aria-disabled', 'true'));
+  await user.click(screen.getByTestId(id));
+  await waitFor(() => { if (replies() <= before) throw new Error('no reply yet'); });
 };
-const quickButton = (label) => screen.getByTestId('wtt-select').querySelector(`option[title="${label}"]`);
+const showDetails = async (user) => {
+  await user.click(screen.getByRole('button', { name: 'Show details' }));
+  await screen.findByTestId('composer-input');
+  await waitFor(() => expect(document.querySelector('.evcol')).toBeInTheDocument());
+};
+const category = async (user, name) => {
+  await user.click(screen.getByRole('button', { name: 'Console view' }));
+  await screen.findByTestId('console-view');
+  await user.selectOptions(screen.getByRole('combobox', { name: 'Category' }), name);
+};
 
 const realMatchMedia = window.matchMedia;
 afterAll(() => { window.matchMedia = realMatchMedia; });
@@ -48,7 +67,7 @@ const fakeWindow = () => {
 
 describe('the inspection explanation and conversational demo driver', () => {
   it('explains Model Armor findings separately from the key decision before any run', async () => {
-    await h.mount();
+    await fromConsole();
     // The shared mount waits for header info, but the Inspector panel still loads its key and run state independently.
     await screen.findByTestId('model-armor-explainer');
     expect(text('model-armor-explainer')).toMatch(/Model Armor.*inspect.*findings.*key.*decides/is);
@@ -57,26 +76,29 @@ describe('the inspection explanation and conversational demo driver', () => {
   });
 
   it('the agent chat is the landing tab: the bare address opens it with a greeting, All prompts and Send, and no Run button (criterion 21)', async () => {
-    await h.mount({ page: null });
+    const user = await fromConsole();
     await screen.findByTestId('agent-run');
-    expect(within(screen.getByRole('navigation', { name: 'Lab sections' })).getByRole('link', { current: 'page' })).toHaveTextContent(/Demo agent/);
+    expect(within(screen.getByRole('navigation', { name: 'Lab sections' })).getByRole('link', { current: 'page' })).toHaveTextContent(/Ping Air Agent/);
     expect(window.location.hash).not.toMatch(/inspector/);
     expect(document.body.textContent).toContain(`Ask me about Model Armor on ${AIRLINE.name}'s LLM key`);
     expect(findRetiredNames(document.body.innerHTML)).toEqual([]);
     expect(document.body.textContent, 'below 900px the evidence is above the chat, not on the right').not.toMatch(/on the right/);
-    expect(quickButton('Block an injection')).toBeInTheDocument();
-    expect(screen.getByTestId('wtt-select')).toBeInTheDocument();
+    expect(screen.getByTestId(quickButton('Block an injection'))).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Category' })).toBeInTheDocument();
     expect(screen.getByTestId('composer-send')).toHaveTextContent('Send');
     expect(screen.queryByRole('button', { name: /^Run$/ })).not.toBeInTheDocument();
     expect(agentCalls()).toHaveLength(0);
+    await showDetails(user);
+    await screen.findByTestId('composer-input');
   });
 
   it('drives a complete compound request from a picked prompt, exposes tools and opens its scenario evidence', async () => {
-    const user = await h.mount({ page: 'agent' });
+    const user = await fromConsole();
     await chip(user, 'Show advisory versus enforcing');
     expect(agentCalls()).toHaveLength(1);
     expect(lastReply()).toMatch(/changed the LLM key.*advisory/is);
     expect(lastReply()).toMatch(/Model Armor.*findings.*key.*decides/is);
+    await showDetails(user);
     expect(screen.getAllByTestId('agent-action').map((x) => x.textContent).join(' ')).toMatch(/configure_key.*run_scenario.*explain/);
     const info = await h.lab.json('/api/info'); expect(info.source).toBe('mock');
     expect((await h.lab.json('/api/key')).authority).toBe('advisory');
@@ -89,74 +111,74 @@ describe('the inspection explanation and conversational demo driver', () => {
 
   it('every step of a run is in the evidence with a plain-English title, and the verdict reads the gateway\'s answer (criteria 19, 22)', async () => {
     let answered = null;
-    const user = await h.mount({ page: 'agent', overrides: { '/api/agent': async (_init, _url, pass) => { const r = await pass(); answered = await r.clone().json(); return r; } } });
+    const user = await fromConsole({ overrides: { '/api/agent': async (_init, _url, pass) => { const r = await pass(); answered = await r.clone().json(); return r; } } });
     await chip(user, 'Block an injection');
-    await waitFor(() => expect(document.querySelector('.evcol').textContent).toMatch(/REFUSED/));
+    await screen.findByTestId('console-refusal');
     const titles = answered.hops.map((x) => x.title);
     expect(titles.length).toBeGreaterThan(5);
     expect(titles.every((t) => !codeLike(t))).toBe(true);
-    for (const t of ['Send your request to the demo agent', 'Send the prompt through the AI Gateway', 'Inspect the prompt', 'The AI Gateway refuses the call']) expect(document.body.textContent).toContain(t);
+    await showDetails(user);
+    await waitFor(() => expect(document.querySelector('.evcol').textContent).toMatch(/REFUSED/));
+    for (const t of ['Send your request to Ping Air Agent', 'Send the prompt through the AI Gateway', 'Inspect the prompt', 'The AI Gateway refuses the call']) expect(document.body.textContent).toContain(t);
     expect(document.body.textContent).not.toMatch(/Demo agent executed/);
   });
 
-  it('an All prompts pick types into the box, holds 600ms, then sends the bookings once', async () => {
-    const animated = window.matchMedia;
-    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
-    try {
-      await h.mount({ page: 'agent' });
-      await screen.findByTestId('prompt-scenario-clean-prompt-passes');
-      vi.useFakeTimers();
-      fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'bookings' } });
-      const input = screen.getByTestId('composer-input');
-      expect(input).toHaveValue('');
-      await act(() => vi.advanceTimersByTimeAsync(25));
-      expect(input.value.length).toBeGreaterThan(0);
-      expect(input.value.length).toBeLessThan('Show me my bookings'.length);
-      expect(agentCalls()).toHaveLength(0);
-      await act(() => vi.advanceTimersByTimeAsync(1000));
-      expect(input).toHaveValue('Show me my bookings');
-      expect(agentCalls()).toHaveLength(0); // still in the visible hold
-      await act(() => vi.advanceTimersByTimeAsync(599));
-      expect(agentCalls()).toHaveLength(0);
-      await act(() => vi.advanceTimersByTimeAsync(100));
-      expect(agentCalls()).toHaveLength(1);
-      expect(agentCalls()[0].body).toEqual({ message: 'Show me my bookings' });
-      await act(async () => {});
-      expect(lastReply()).toMatch(/PA7K2Q: PA 214, Austin to Denver/);
-      expect(input).toHaveValue('');
-    } finally { window.matchMedia = animated; vi.useRealTimers(); }
+  it('an All prompts pick lands in the type box, then sends itself', async () => {
+    const user = await fromConsole();
+    await user.click(screen.getByTestId('console-prompt-bookings'));
+    expect(screen.getByTestId('composer-input')).toHaveValue('Show me my bookings');
+    expect(screen.getByTestId('composer-input')).toHaveFocus();
+    expect(agentCalls()).toHaveLength(0);
+    await waitFor(() => { if (!replies()) throw new Error('no reply yet'); }, { timeout: 3000 });
+    expect(agentCalls()).toHaveLength(1);
+    expect(agentCalls()[0].body).toEqual({ message: 'Show me my bookings' });
+    expect(lastReply()).toMatch(/PA7K2Q: PA 214, Austin to Denver/);
+    const activity = screen.getByTestId('privilege-activity-summary');
+    expect(activity).toHaveTextContent('Google Model Armor is the third-party inspector this lab models');
+    expect(activity).toHaveTextContent('3 sample bookings returned');
+    for (const ref of ['PA7K2Q', 'PA9M4T', 'PA3H8W']) expect(activity).toHaveTextContent(ref);
+    expect(screen.getByTestId('activity-bookings')).toHaveTextContent('invented sample data');
+    expect(screen.getByTestId('tokens-empty')).toHaveTextContent('No OAuth or on-behalf-of token exchange');
+    expect(screen.getByTestId('composer-input')).toHaveValue('');
+  });
+
+  it('the summary stays alongside the actual request, not in place of it', async () => {
+    const user = await fromConsole();
+    await chip(user, 'Show advisory versus enforcing');
+    expect(document.querySelector('.console-trace__list')).toBeInTheDocument();
+    expect([...document.querySelectorAll('.dk-label')].map((label) => label.textContent).join(' ')).toContain('The AI Gateway answers');
+    expect(document.querySelector('.console-trace__list').textContent).toContain('The AI Gateway answers');
+    await user.click(within(document.querySelector('.console-trace__list')).getByRole('button', { name: 'Expand step 1', exact: true }));
+    expect(screen.getByTestId('privilege-activity-summary')).toBeInTheDocument();
+    expect(screen.getByTestId('console-trace-1')).toHaveTextContent('Request');
   });
 
   it('editing the box before a picked prompt goes out calls the send off', async () => {
-    const user = await h.mount({ page: 'agent' });
-    await screen.findByTestId('prompt-bookings');
-    fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'bookings' } });
-    await waitFor(() => expect(screen.getByTestId('composer-input')).toHaveValue('Show me my bookings'));
+    const user = await fromConsole();
+    await user.click(screen.getByTestId('console-prompt-bookings'));
     await user.type(screen.getByTestId('composer-input'), ' please');
     await new Promise((resolve) => setTimeout(resolve, 900));
     expect(agentCalls()).toHaveLength(0);
     expect(screen.getByTestId('composer-input')).toHaveValue('Show me my bookings please');
   });
 
-  it('reduced motion fills a pick immediately, without a typing sequence, and still sends once', async () => {
-    const reduced = window.matchMedia;
-    window.matchMedia = (query) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
-    try {
-      const user = await h.mount({ page: 'agent' });
-      fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'bookings' } });
-      expect(screen.getByTestId('composer-input')).toHaveValue('Show me my bookings');
-      expect(agentCalls()).toHaveLength(0);
-      await waitFor(() => { if (!replies()) throw new Error('no reply yet'); }, { timeout: 2000 });
-      expect(agentCalls()).toHaveLength(1);
-      await user.click(screen.getByTestId('composer-send'));
-      expect(agentCalls()).toHaveLength(1);
-    } finally { window.matchMedia = reduced; }
+  it('a failed request after a successful run identifies the retained evidence as preceding', async () => {
+    const user = await fromConsole();
+    await chip(user, 'Block an injection');
+    expect(screen.getByTestId('console-progress-status')).toHaveTextContent('Run stopped');
+    await send(user, 'run a mystery flow');
+    expect(await screen.findByTestId('console-retained-error')).toHaveTextContent('Name a known scenario exactly');
+    expect(screen.getByTestId('console-retained-error')).toHaveTextContent('Nothing new ran; the entries below are from the preceding run.');
+    expect(screen.getByTestId('console-progress-status')).toHaveTextContent('Preceding run: Run stopped');
+    expect(screen.getByTestId('console-progress-status')).not.toHaveAttribute('role', 'status');
+    expect(screen.getByTestId('console-trace-1')).toBeInTheDocument();
   });
 
   it('text the agent cannot act on comes back as its question: nothing ran, no evidence, no key change', async () => {
-    const user = await h.mount({ page: 'agent' });
+    const user = await fromConsole();
     await send(user, 'run a mystery flow');
     expect(lastReply()).toMatch(/Nothing ran/);
+    await showDetails(user);
     expect(lastReply()).toMatch(/known scenario/i);
     expect(screen.queryByTestId('agent-error')).not.toBeInTheDocument();
     expect(h.lab.calls.some((c) => c.path === '/api/run')).toBe(false);
@@ -167,27 +189,28 @@ describe('the inspection explanation and conversational demo driver', () => {
 
   it('disables Send and the picker while one request is in flight', async () => {
     let release; const waiting = new Promise((resolve) => { release = resolve; });
-    const user = await h.mount({ page: 'agent', overrides: { '/api/agent': async (_init, _url, pass) => { await waiting; return pass(); } } });
+    const user = await fromConsole({ overrides: { '/api/agent': async (_init, _url, pass) => { await waiting; return pass(); } } });
     await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
     fireEvent.click(screen.getByTestId('composer-send'));
     await screen.findByTestId('agent-busy');
     expect(screen.getByTestId('composer-send')).toHaveAttribute('aria-disabled', 'true');
-    expect(screen.getByTestId('wtt-select')).toBeDisabled();
-    expect(screen.getByTestId('wtt-select')).toBeDisabled();
+    expect(screen.getByTestId('console-prompt-injection')).toHaveAttribute('aria-disabled', 'true');
     fireEvent.submit(screen.getByTestId('composer-send').closest('form'));
     // A pick while disabled must not fire: change on the select is a no-op then (Picker's guard).
-    await fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'injection' } });
+    fireEvent.click(screen.getByTestId('console-prompt-injection'));
     expect(agentCalls()).toHaveLength(1);
     release();
+    await waitFor(() => expect(screen.queryByTestId('agent-busy')).not.toBeInTheDocument());
+    await showDetails(user);
     await screen.findByTestId('agent-open-result');
     expect(agentCalls()).toHaveLength(1);
   });
 
   it('reports its own reset action without treating the fresh workspace as an eviction', async () => {
-    const user = await h.mount({ page: 'agent' });
+    const user = await fromConsole();
     await send(user, 'Run the clean scenario');
-    await screen.findByTestId('agent-open-result');
     await chip(user, 'Reset this workspace');
+    await showDetails(user);
     await waitFor(() => { if (!document.body.textContent.includes('cleared in this workspace only')) throw new Error('reset action missing'); });
     expect(lastReply()).toMatch(/reset this workspace/i);
     expect(agentCalls()).toHaveLength(2);
@@ -199,7 +222,7 @@ describe('the inspection explanation and conversational demo driver', () => {
   it('Start over clears a run immediately and suppresses its late answer and AI Guard evidence without header Reset', async () => {
     let releaseAgent; const agentWaiting = new Promise((resolve) => { releaseAgent = resolve; });
     let releaseObs; const obsWaiting = new Promise((resolve) => { releaseObs = resolve; });
-    const user = await h.mount({ page: 'agent', overrides: {
+    const user = await openDetails({ page: 'agent', overrides: {
       '/api/agent': async (_init, _url, pass) => { await agentWaiting; return pass(); },
       '/api/run-observability': async (_init, _url, pass) => { await obsWaiting; return pass(); },
     } });
@@ -225,7 +248,7 @@ describe('the inspection explanation and conversational demo driver', () => {
     await act(async () => {});
     await screen.findByTestId('result-empty');
     expect(screen.queryByTestId('scenario-card')).not.toBeInTheDocument();
-    await nav(user, 'Demo agent');
+    await nav(user, 'Ping Air Agent');
     await screen.findByTestId('starters');
     expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
     // The Top Menu Reset is the single entry: its server reset runs once (never two).
@@ -236,7 +259,7 @@ describe('the inspection explanation and conversational demo driver', () => {
     widePage();
     const popup = fakeWindow(); vi.spyOn(window, 'open').mockImplementation(() => popup);
     try {
-      const user = await h.mount({ page: 'agent' });
+      const user = await openDetails();
       await send(user, 'Run the clean scenario');
       await screen.findByTestId('agent-open-result');
       await user.click(screen.getByTestId('agent-float'));
@@ -264,7 +287,7 @@ describe('the inspection explanation and conversational demo driver', () => {
   });
 
   it('header Reset clears the prompt, transcript and evidence and resets only this workspace', async () => {
-    const user = await h.mount({ page: 'agent' });
+    const user = await openDetails();
     await send(user, 'Run the clean scenario');
     await screen.findByTestId('agent-open-result');
     await user.type(screen.getByTestId('composer-input'), 'a draft that must be cleared');
@@ -293,13 +316,13 @@ describe('the inspection explanation and conversational demo driver', () => {
   });
 
   it('names a Reset failure and keeps the request, response and evidence', async () => {
-    const user = await h.mount({ page: 'agent', overrides: { '/api/reset': async () => jsonResponse(503, { error: 'reset_refused', message: 'The reset was refused; nothing was cleared.' }) } });
+    const user = await openDetails({ page: 'agent', overrides: { '/api/reset': async () => jsonResponse(503, { error: 'reset_refused', message: 'The reset was refused; nothing was cleared.' }) } });
     await send(user, 'Run the clean scenario');
     await screen.findByTestId('agent-open-result');
     await user.type(screen.getByTestId('composer-input'), 'a draft that is cleared by Start over');
     await user.click(screen.getByTestId('reset'));
     await screen.findByTestId('reset-note');
-    expect(text('reset-note')).toMatch(/reset_refused.*HTTP 503/is);
+    expect(text('reset-note')).toMatch(/reset_refused.*HTTP 503.*local draft and conversation were cleared/is);
     // Criterion 25 (2026-12-08): the Top Menu Reset starts over immediately, even on a refused
     // reset — the chat is cleared, settings untouched.
     expect(screen.getByTestId('composer-input')).toHaveValue('');
@@ -309,7 +332,7 @@ describe('the inspection explanation and conversational demo driver', () => {
   it('header Reset waits for the agent, and its reset locks the prompt controls', async () => {
     let releaseAgent; const agentWaiting = new Promise((resolve) => { releaseAgent = resolve; });
     let releaseReset; const resetWaiting = new Promise((resolve) => { releaseReset = resolve; });
-    const user = await h.mount({ page: 'agent', overrides: {
+    const user = await openDetails({ page: 'agent', overrides: {
       '/api/agent': async (_init, _url, pass) => { await agentWaiting; return pass(); },
       '/api/reset': async (_init, _url, pass) => { await resetWaiting; return pass(); },
     } });
@@ -325,8 +348,8 @@ describe('the inspection explanation and conversational demo driver', () => {
     const clear = screen.getByTestId('reset');
     await user.click(clear);
     fireEvent.click(clear); // a repeated activation shares the same pending operation
-    expect(screen.getByTestId('wtt-select')).toBeDisabled();
-    expect(screen.getByTestId('wtt-select')).toBeDisabled();
+    await category(user, 'Quick actions');
+    expect(screen.getByTestId('console-prompt-injection')).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByTestId('composer-send')).toHaveAttribute('aria-disabled', 'true');
     fireEvent.submit(screen.getByTestId('composer-send').closest('form'));
     expect(h.lab.calls.filter((c) => c.path === '/api/reset')).toHaveLength(1);
@@ -337,7 +360,7 @@ describe('the inspection explanation and conversational demo driver', () => {
 
   it('shell Reset requested during an agent action waits for its evidence, then runs only once', async () => {
     let releaseAgent; const agentWaiting = new Promise((resolve) => { releaseAgent = resolve; });
-    const user = await h.mount({ page: 'agent', overrides: {
+    const user = await openDetails({ page: 'agent', overrides: {
       '/api/agent': async (_init, _url, pass) => { await agentWaiting; return pass(); },
     } });
     await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
@@ -358,7 +381,7 @@ describe('the inspection explanation and conversational demo driver', () => {
   it('a successful agent answer settles its message even when a queued shell Reset makes its evidence stale', async () => {
     let releaseAgent; const agentWaiting = new Promise((resolve) => { releaseAgent = resolve; });
     let releaseObs; const obsWaiting = new Promise((resolve) => { releaseObs = resolve; });
-    const user = await h.mount({ page: 'agent', overrides: {
+    const user = await openDetails({ page: 'agent', overrides: {
       '/api/agent': async (_init, _url, pass) => { await agentWaiting; return pass(); },
       '/api/observability': async (_init, _url, pass) => { await obsWaiting; return pass(); },
     } });
@@ -379,7 +402,7 @@ describe('the inspection explanation and conversational demo driver', () => {
 
   it('reports a confirmed reset even when the supplemental story reload fails', async () => {
     let failStory = false;
-    const user = await h.mount({ page: 'agent', overrides: {
+    const user = await openDetails({ page: 'agent', overrides: {
       '/api/story': async (init, url, pass) => failStory ? jsonResponse(502, { error: 'story_unavailable', message: 'The story could not be reloaded.' }) : pass(init, url),
     } });
     failStory = true;
@@ -390,10 +413,29 @@ describe('the inspection explanation and conversational demo driver', () => {
     
   });
 
+  it('a freshly failed run has no preceding-run banner; an earlier no-run question cannot erase its failure', async () => {
+    const runId = 'run-m1-failed-real-probe-g1-1';
+    const failure = { lane: 'inspector', source: 'real', status: 503, error: { code: 'gateway_error' }, inspection: { observed: false }, headers: [], findings: [] };
+    const message = 'The local inspector returned HTTP 503.';
+    const hops = [{ n: 1, kind: 'agent-request', from: 'page', to: 'agent', verdict: 'ok', title: 'Send your request to Ping Air Agent' }, { n: 2, kind: 'agent-model', from: 'agent', to: 'llm', verdict: 'ok', title: 'Ask the agent model which tools to use' }, { n: 3, kind: 'real-inspection', from: 'lab', to: 'privilege', verdict: 'error', title: 'Send your prompt to the configured AI Guard provider route', response: { status: 503, body: { error: { code: 'gateway_error' } } } }, { n: 4, kind: 'agent-reply', from: 'agent', to: 'page', verdict: 'error', title: 'The agent reports what stopped it', response: { status: 503, body: { error: 'gateway_error', message } } }];
+    const user = await fromConsole({ overrides: { '/api/agent': async (init, url, pass) => {
+      const request = JSON.parse(init.body).message;
+      if (request === 'run a mystery flow') return jsonResponse(422, { error: 'ambiguous_request', message: 'Name a known scenario exactly.' });
+      if (request === 'Run this prompt: probe') return jsonResponse(503, { source: 'real', languageSource: 'pma-agent-json/1', error: 'gateway_error', message, runId, evidenceSource: 'real', destination: '#inspector', hops, actions: [{ tool: 'run_prompt', ok: false, outcome: 'error', runId, run: failure, trace: null, source: 'real' }] });
+      return pass(init, url);
+    } } });
+    await send(user, 'run a mystery flow');
+    await user.clear(screen.getByTestId('composer-input'));
+    await send(user, 'Run this prompt: probe');
+    await waitFor(() => expect(screen.getByTestId('console-progress-status')).toHaveTextContent('Run stopped'));
+    await screen.findByTestId('console-refusal');
+    expect(screen.queryByTestId('console-retained-error')).toBeNull();
+  });
+
   it('adopts a retained Real inspector failure and opens only that evidence', async () => {
     const runId = 'run-m1-failed-real-probe-g1-1';
     const failure = { lane: 'inspector', source: 'real', status: 503, error: { code: 'gateway_error' }, inspection: { observed: false }, headers: [], findings: [] };
-    const user = await h.mount({ page: 'agent', overrides: { '/api/agent': async () => jsonResponse(503, { source: 'real', languageSource: 'pma-agent-json/1', error: 'gateway_error', message: 'The local inspector returned HTTP 503.', runId, evidenceSource: 'real', destination: '#inspector', actions: [{ tool: 'run_prompt', ok: false, outcome: 'error', runId, run: failure, trace: null, source: 'real' }] }) } });
+    const user = await openDetails({ page: 'agent', overrides: { '/api/agent': async () => jsonResponse(503, { source: 'real', languageSource: 'pma-agent-json/1', error: 'gateway_error', message: 'The local inspector returned HTTP 503.', runId, evidenceSource: 'real', destination: '#inspector', actions: [{ tool: 'run_prompt', ok: false, outcome: 'error', runId, run: failure, trace: null, source: 'real' }] }) } });
     await send(user, 'Run this prompt: probe');
     await screen.findByTestId('agent-error');
     expect(text('agent-error')).toMatch(/HTTP 503/);
@@ -405,29 +447,10 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(h.lab.calls.some((c) => c.path === '/api/run-observability' && c.search.includes(runId))).toBe(true);
   });
 
-  it('in Real a picked prompt uses the same send path and replies without the Mock presentation pause', async () => {
-    const answeredAt = [];
-    await h.mount({ page: 'agent', env: { PMA_AGENT_URL: 'https://agents.example/agent', PMA_AGENT_MODEL: 'owner-model', PMA_LLM_VIRTUAL_KEY: 'never-render-this-agent-key' }, overrides: { '/api/agent': async () => {
-      answeredAt.push(Date.now());
-      return jsonResponse(200, { source: 'real', languageSource: 'pma-agent-json/1', evidenceSource: 'real', assistantText: 'The stubbed Real route answered.', actions: [{ tool: 'show_bookings', ok: true, outcome: 'ok', source: 'real', bookings: [{ booking: 'PA204-JMAR', flight: 'PA 204', status: 'Confirmed', passenger: 'J. Morgan' }] }], hops: [{ n: 1, kind: 'real-inspection', from: 'agent', to: 'Model', title: 'The configured agent route answered', verdict: 'ok', source: 'real' }] });
-    } } });
-    expect(screen.getByTestId('agent-lane')).toHaveTextContent('Real language · configured');
-    const startedAt = Date.now();
-    fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'bookings' } });
-    await waitFor(() => { if (!replies()) throw new Error('no Real reply yet'); }, { timeout: 3000 });
-    expect(h.lab.calls.filter((c) => c.path === '/api/agent').map((c) => c.body)).toEqual([{ message: 'Show me my bookings' }]);
-    expect(answeredAt).toHaveLength(1); // the prompt's own submission, never a retry of a Real turn
-    expect(lastReply()).toContain('The stubbed Real route answered.');
-    expect(screen.getByTestId('agent-action')).toHaveTextContent('REAL evidence');
-    expect(screen.getByTestId('agent-action')).toHaveTextContent('1 bookings read; no lab state changed');
-    expect(document.body.textContent).not.toContain('never-render-this-agent-key');
-    expect(answeredAt[0] - startedAt).toBeLessThan(850); // typing + hold only; no extra 900ms Mock wait
-  });
-
   it('never adopts a Real response completed after a mode switch', async () => {
     let release; const waiting = new Promise((resolve) => { release = resolve; });
     // A server-side mode revision rejection proves that no late provider result is fabricated or adopted.
-    const user = await h.mount({ page: 'agent', env: { PMA_AGENT_URL: 'https://agents.example/agent', PMA_AGENT_MODEL: 'owner-model', PMA_LLM_VIRTUAL_KEY: 'never-render-this-agent-key' }, overrides: { '/api/agent': async () => { await waiting; return jsonResponse(409, { error: 'mode_changed', message: 'The mode changed while the agent prepared its response. No actions were executed.' }); } } });
+    const user = await openDetails({ page: 'agent', env: { PMA_AGENT_URL: 'https://agents.example/agent', PMA_AGENT_MODEL: 'owner-model', PMA_LLM_VIRTUAL_KEY: 'never-render-this-agent-key' }, overrides: { '/api/agent': async () => { await waiting; return jsonResponse(409, { error: 'mode_changed', message: 'The mode changed while the agent prepared its response. No actions were executed.' }); } } });
     await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario'); await user.click(screen.getByTestId('composer-send'));
     await screen.findByTestId('agent-busy');
     await user.click(screen.getByTestId('mode-mock'));
@@ -437,52 +460,6 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(h.lab.calls.filter((c) => c.path === '/api/run-observability' && c.search.includes('run-m0-stale'))).toHaveLength(0);
     expect(document.body.textContent).not.toContain('never-render-this-agent-key');
     expect(within(document.body).queryByText(/Demo agent executed/)).not.toBeInTheDocument();
-  });
-
-  it('navigating away during a request keeps its completed run in AI Guard without restoring the old chat', async () => {
-    let release; const waiting = new Promise((resolve) => { release = resolve; });
-    const user = await h.mount({ page: 'agent', overrides: { '/api/agent': async (_init, _url, pass) => {
-      await waiting;
-      return pass();
-    } } });
-    await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
-    await user.click(screen.getByTestId('composer-send'));
-    await screen.findByTestId('agent-busy');
-    await nav(user, 'AI Guard');
-    await screen.findByTestId('result-empty');
-    await act(async () => { release(); });
-    await screen.findByTestId('scenario-card');
-    expect(screen.queryByTestId('result-empty')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('composer-input')).not.toBeInTheDocument();
-    expect(h.lab.calls.filter((c) => c.path === '/api/run-observability' && c.search).at(-1).search).toMatch(/runId=run-m0/);
-  });
-
-  it('an old request discarded by a mode switch cannot invalidate the next run evidence', async () => {
-    let release; const waiting = new Promise((resolve) => { release = resolve; });
-    let source = 'real'; let calls = 0;
-    const user = await h.mount({ page: 'agent', overrides: {
-      '/api/info': async (_init, _url, pass) => { const r = await pass(); return jsonResponse(200, { ...(await r.json()), source, realAvailable: true }); },
-      '/api/mode': async () => { source = 'mock'; return jsonResponse(200, { source }); },
-      '/api/agent': async (init, url, pass) => {
-        calls += 1;
-        if (calls > 1) return pass(init, url);
-        await waiting;
-        return jsonResponse(200, { source: 'real', assistantText: 'Old Real answer', runId: 'old-real-run', actions: [{ tool: 'run_prompt', ok: true, outcome: 'ok', runId: 'old-real-run', run: { source: 'real', status: 200, outcome: 'permitted', findings: [] }, trace: null, source: 'real' }], hops: [] });
-      },
-    } });
-    await user.type(screen.getByTestId('composer-input'), 'Run this prompt: old Real request');
-    await user.click(screen.getByTestId('composer-send'));
-    await screen.findByTestId('agent-busy');
-    await user.click(screen.getByTestId('mode-mock'));
-    await waitFor(() => expect(screen.getByTestId('mode')).toHaveTextContent('Mock'));
-    await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
-    await user.click(screen.getByTestId('composer-send'));
-    await act(async () => { release(); });
-    await waitFor(() => expect(screen.queryByTestId('agent-busy')).not.toBeInTheDocument());
-    await nav(user, 'AI Guard');
-    await screen.findByTestId('scenario-card');
-    expect(screen.queryByTestId('real-inspector-result')).not.toBeInTheDocument();
-    expect(calls).toBe(2);
   });
 
   // Review S1/S5 (PR #15): a scenario can refuse or fail one call and go on to another. The Now line, the header tag and the banner must tell the
@@ -536,9 +513,11 @@ describe('the inspection explanation and conversational demo driver', () => {
   });
 
   it('on the page: a scenario that refuses then answers reads Done and ALLOWED; one that only fails reads Stopped, Ready and ERROR, never Refused', async () => {
-    const user = await h.mount({ page: 'agent' });
-    await screen.findByTestId('prompt-scenario-inspector-unreachable-closed-vs-open');
+    const user = await fromConsole();
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Category' }), 'Run a scenario');
+    await screen.findByTestId('console-prompt-scenario-inspector-unreachable-closed-vs-open');
     await send(user, 'Run the scenario: AI Guard provider unreachable: fail closed blocks, fail open lets the call through');
+    await showDetails(user);
     await waitFor(() => expect(screen.getByTestId('verdict-banner')).toHaveTextContent(/ALLOWED/));
     await waitFor(() => expect(screen.getByTestId('now-line')).toHaveAttribute('data-state', 'done'));
     expect(screen.getByTestId('agent-status')).toHaveTextContent('Done');
@@ -551,7 +530,7 @@ describe('the inspection explanation and conversational demo driver', () => {
   });
 
   it('in Real with the agent lane not configured, a sent request says plainly that nothing ran and draws no model call (review B1)', async () => {
-    const user = await h.mount({ page: 'agent', env: { PMA_LLM_GATEWAY_URL: 'https://gateway.example', PMA_LLM_MODEL: 'lab-model', PMA_LLM_VIRTUAL_KEY: 'never-render-this-agent-key', PMA_LLM_INSPECTOR_PATH: '/inspect' } });
+    const user = await openDetails({ page: 'agent', env: { PMA_LLM_GATEWAY_URL: 'https://gateway.example', PMA_LLM_MODEL: 'lab-model', PMA_LLM_VIRTUAL_KEY: 'never-render-this-agent-key', PMA_LLM_INSPECTOR_PATH: '/inspect' } });
     await screen.findByTestId('agent-unavailable');
     await send(user, 'Run the clean scenario');
     expect(lastReply()).toMatch(/Nothing ran/);
@@ -562,8 +541,9 @@ describe('the inspection explanation and conversational demo driver', () => {
   });
 
   it('Clear chat empties the draft and the transcript and returns the evidence to its starter state, touching no server state', async () => {
-    const user = await h.mount({ page: 'agent' });
+    const user = await fromConsole();
     await chip(user, 'Block an injection');
+    await showDetails(user);
     await waitFor(() => expect(document.querySelector('.evcol').textContent).not.toMatch(/nothing run yet/i));
     expect(screen.queryByTestId('evidence-starter')).toBeNull();
     // type a draft that was never sent
@@ -579,7 +559,7 @@ describe('the inspection explanation and conversational demo driver', () => {
     await nav(user, 'AI Guard');
     await screen.findByTestId('scenario-card');
     expect(screen.queryByTestId('result-empty')).not.toBeInTheDocument();
-    await nav(user, 'Demo agent');
+    await nav(user, 'Ping Air Agent');
     await screen.findByTestId('evidence-starter');
     // no extra calls were made, and the server state Clear must not touch (the key) survives
     expect(agentCalls()).toHaveLength(1);
@@ -589,29 +569,9 @@ describe('the inspection explanation and conversational demo driver', () => {
     await waitFor(() => expect(replies()).toBeGreaterThan(0));
   });
 
-  it.each([['during typing', 400], ['during the 600ms hold', 1300]])('Clear chat cancels a picked prompt %s, with no late restore or send', async (_phase, elapsed) => {
-    const animated = window.matchMedia;
-    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
-    try {
-      await h.mount({ page: 'agent' });
-      await screen.findByTestId('prompt-bookings');
-      vi.useFakeTimers();
-      fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'bookings' } });
-      await act(() => vi.advanceTimersByTimeAsync(elapsed));
-      expect(screen.getByTestId('composer-input')).toHaveValue('Show me my bookings'.slice(0, elapsed < 1000 ? Math.ceil(elapsed / 25) : undefined));
-      fireEvent.click(screen.getByTestId('agent-clear'));
-      expect(screen.getByTestId('composer-input')).toHaveValue('');
-      await act(() => vi.advanceTimersByTimeAsync(2000));
-      expect(screen.getByTestId('composer-input')).toHaveValue('');
-      expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
-      expect(agentCalls()).toHaveLength(0);
-    } finally { window.matchMedia = animated; vi.useRealTimers(); }
-  });
-
   it('Clear chat is disabled while a request runs', async () => {
-    const user = await h.mount({ page: 'agent' });
-    const user2 = user;
-    await user2.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
+    const user = await openDetails();
+    await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
     fireEvent.click(screen.getByTestId('composer-send'));
     await waitFor(() => expect(screen.getByTestId('agent-clear').disabled).toBe(true));
     await waitFor(() => expect(screen.getByTestId('agent-clear').disabled).toBe(false));

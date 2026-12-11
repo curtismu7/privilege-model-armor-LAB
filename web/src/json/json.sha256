@@ -1,0 +1,8 @@
+# sha256 of the vendored shared package (subset: files this lab carries).
+a9f7674c77c6c61c71bd78eced829f5ab8216ab0936ce2b09929c4646198bff3  Json.jsx
+2ddd05f38fb74706727cafca3b0229dd29879beace0052e8b9a686e8862918f3  JsonPane.css
+6b8af1dd3d8eb0fc6d27bc38a431605e2e71c74cd5ee53d019beb35c1371cb9b  JsonPane.css.sha256
+23b77832335718e30b6f62322f520ac6ada3d84be703316fa805b72bede4b48b  JsonPane.jsx
+beca748ce2c41fe6fc0810d1bb9993f3040d32375d3804111557d45365f1cbf8  JsonPane.sha256
+bc7fb5ad7d87faa13bfce65c6fdf473a32d75764e26b70e07edd99f231e10372  README.md
+3c769f94eff443bcd81659d7a650d1579d94e5df84bf06b6b80a73d9c444fd09  jsonpane.test.jsx
