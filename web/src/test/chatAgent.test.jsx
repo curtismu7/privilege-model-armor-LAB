@@ -419,7 +419,7 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(answeredAt).toHaveLength(1); // the prompt's own submission, never a retry of a Real turn
     expect(lastReply()).toContain('The stubbed Real route answered.');
     expect(screen.getByTestId('agent-action')).toHaveTextContent('REAL evidence');
-    expect(screen.getByTestId('agent-action')).toHaveTextContent('1 sample bookings read; no lab state changed');
+    expect(screen.getByTestId('agent-action')).toHaveTextContent('1 bookings read; no lab state changed');
     expect(document.body.textContent).not.toContain('never-render-this-agent-key');
     expect(answeredAt[0] - startedAt).toBeLessThan(850); // typing + hold only; no extra 900ms Mock wait
   });
