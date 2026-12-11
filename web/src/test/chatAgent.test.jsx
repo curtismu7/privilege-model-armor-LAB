@@ -99,28 +99,58 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(document.body.textContent).not.toMatch(/Demo agent executed/);
   });
 
-  it('an All prompts pick lands in the type box, then sends itself', async () => {
-    const user = await h.mount({ page: 'agent' });
-    await screen.findByTestId('prompt-scenario-clean-prompt-passes');
-    fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'bookings' } });
-    expect(screen.getByTestId('composer-input')).toHaveValue('Show me my bookings');
-    expect(screen.getByTestId('composer-input')).toHaveFocus();
-    expect(agentCalls()).toHaveLength(0);
-    await waitFor(() => { if (!replies()) throw new Error('no reply yet'); }, { timeout: 3000 });
-    expect(agentCalls()).toHaveLength(1);
-    expect(agentCalls()[0].body).toEqual({ message: 'Show me my bookings' });
-    expect(lastReply()).toMatch(/PA7K2Q: PA 214, Austin to Denver/);
-    expect(screen.getByTestId('composer-input')).toHaveValue('');
+  it('an All prompts pick types into the box, holds 600ms, then sends the bookings once', async () => {
+    const animated = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    try {
+      await h.mount({ page: 'agent' });
+      await screen.findByTestId('prompt-scenario-clean-prompt-passes');
+      vi.useFakeTimers();
+      fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'bookings' } });
+      const input = screen.getByTestId('composer-input');
+      expect(input).toHaveValue('');
+      await act(() => vi.advanceTimersByTimeAsync(25));
+      expect(input.value.length).toBeGreaterThan(0);
+      expect(input.value.length).toBeLessThan('Show me my bookings'.length);
+      expect(agentCalls()).toHaveLength(0);
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(input).toHaveValue('Show me my bookings');
+      expect(agentCalls()).toHaveLength(0); // still in the visible hold
+      await act(() => vi.advanceTimersByTimeAsync(599));
+      expect(agentCalls()).toHaveLength(0);
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      expect(agentCalls()).toHaveLength(1);
+      expect(agentCalls()[0].body).toEqual({ message: 'Show me my bookings' });
+      await act(async () => {});
+      expect(lastReply()).toMatch(/PA7K2Q: PA 214, Austin to Denver/);
+      expect(input).toHaveValue('');
+    } finally { window.matchMedia = animated; vi.useRealTimers(); }
   });
 
   it('editing the box before a picked prompt goes out calls the send off', async () => {
     const user = await h.mount({ page: 'agent' });
     await screen.findByTestId('prompt-bookings');
     fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'bookings' } });
+    await waitFor(() => expect(screen.getByTestId('composer-input')).toHaveValue('Show me my bookings'));
     await user.type(screen.getByTestId('composer-input'), ' please');
     await new Promise((resolve) => setTimeout(resolve, 900));
     expect(agentCalls()).toHaveLength(0);
     expect(screen.getByTestId('composer-input')).toHaveValue('Show me my bookings please');
+  });
+
+  it('reduced motion fills a pick immediately, without a typing sequence, and still sends once', async () => {
+    const reduced = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: true, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    try {
+      const user = await h.mount({ page: 'agent' });
+      fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'bookings' } });
+      expect(screen.getByTestId('composer-input')).toHaveValue('Show me my bookings');
+      expect(agentCalls()).toHaveLength(0);
+      await waitFor(() => { if (!replies()) throw new Error('no reply yet'); }, { timeout: 2000 });
+      expect(agentCalls()).toHaveLength(1);
+      await user.click(screen.getByTestId('composer-send'));
+      expect(agentCalls()).toHaveLength(1);
+    } finally { window.matchMedia = reduced; }
   });
 
   it('text the agent cannot act on comes back as its question: nothing ran, no evidence, no key change', async () => {
@@ -375,6 +405,25 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(h.lab.calls.some((c) => c.path === '/api/run-observability' && c.search.includes(runId))).toBe(true);
   });
 
+  it('in Real a picked prompt uses the same send path and replies without the Mock presentation pause', async () => {
+    const answeredAt = [];
+    await h.mount({ page: 'agent', env: { PMA_AGENT_URL: 'https://agents.example/agent', PMA_AGENT_MODEL: 'owner-model', PMA_LLM_VIRTUAL_KEY: 'never-render-this-agent-key' }, overrides: { '/api/agent': async () => {
+      answeredAt.push(Date.now());
+      return jsonResponse(200, { source: 'real', languageSource: 'pma-agent-json/1', evidenceSource: 'real', assistantText: 'The stubbed Real route answered.', actions: [{ tool: 'show_bookings', ok: true, outcome: 'ok', source: 'real', bookings: [{ booking: 'PA204-JMAR', flight: 'PA 204', status: 'Confirmed', passenger: 'J. Morgan' }] }], hops: [{ n: 1, kind: 'real-inspection', from: 'agent', to: 'Model', title: 'The configured agent route answered', verdict: 'ok', source: 'real' }] });
+    } } });
+    expect(screen.getByTestId('agent-lane')).toHaveTextContent('Real language · configured');
+    const startedAt = Date.now();
+    fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'bookings' } });
+    await waitFor(() => { if (!replies()) throw new Error('no Real reply yet'); }, { timeout: 3000 });
+    expect(h.lab.calls.filter((c) => c.path === '/api/agent').map((c) => c.body)).toEqual([{ message: 'Show me my bookings' }]);
+    expect(answeredAt).toHaveLength(1); // the prompt's own submission, never a retry of a Real turn
+    expect(lastReply()).toContain('The stubbed Real route answered.');
+    expect(screen.getByTestId('agent-action')).toHaveTextContent('REAL evidence');
+    expect(screen.getByTestId('agent-action')).toHaveTextContent('1 bookings read; no lab state changed');
+    expect(document.body.textContent).not.toContain('never-render-this-agent-key');
+    expect(answeredAt[0] - startedAt).toBeLessThan(850); // typing + hold only; no extra 900ms Mock wait
+  });
+
   it('never adopts a Real response completed after a mode switch', async () => {
     let release; const waiting = new Promise((resolve) => { release = resolve; });
     // A server-side mode revision rejection proves that no late provider result is fabricated or adopted.
@@ -388,6 +437,52 @@ describe('the inspection explanation and conversational demo driver', () => {
     expect(h.lab.calls.filter((c) => c.path === '/api/run-observability' && c.search.includes('run-m0-stale'))).toHaveLength(0);
     expect(document.body.textContent).not.toContain('never-render-this-agent-key');
     expect(within(document.body).queryByText(/Demo agent executed/)).not.toBeInTheDocument();
+  });
+
+  it('navigating away during a request keeps its completed run in AI Guard without restoring the old chat', async () => {
+    let release; const waiting = new Promise((resolve) => { release = resolve; });
+    const user = await h.mount({ page: 'agent', overrides: { '/api/agent': async (_init, _url, pass) => {
+      await waiting;
+      return pass();
+    } } });
+    await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
+    await user.click(screen.getByTestId('composer-send'));
+    await screen.findByTestId('agent-busy');
+    await nav(user, 'AI Guard');
+    await screen.findByTestId('result-empty');
+    await act(async () => { release(); });
+    await screen.findByTestId('scenario-card');
+    expect(screen.queryByTestId('result-empty')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('composer-input')).not.toBeInTheDocument();
+    expect(h.lab.calls.filter((c) => c.path === '/api/run-observability' && c.search).at(-1).search).toMatch(/runId=run-m0/);
+  });
+
+  it('an old request discarded by a mode switch cannot invalidate the next run evidence', async () => {
+    let release; const waiting = new Promise((resolve) => { release = resolve; });
+    let source = 'real'; let calls = 0;
+    const user = await h.mount({ page: 'agent', overrides: {
+      '/api/info': async (_init, _url, pass) => { const r = await pass(); return jsonResponse(200, { ...(await r.json()), source, realAvailable: true }); },
+      '/api/mode': async () => { source = 'mock'; return jsonResponse(200, { source }); },
+      '/api/agent': async (init, url, pass) => {
+        calls += 1;
+        if (calls > 1) return pass(init, url);
+        await waiting;
+        return jsonResponse(200, { source: 'real', assistantText: 'Old Real answer', runId: 'old-real-run', actions: [{ tool: 'run_prompt', ok: true, outcome: 'ok', runId: 'old-real-run', run: { source: 'real', status: 200, outcome: 'permitted', findings: [] }, trace: null, source: 'real' }], hops: [] });
+      },
+    } });
+    await user.type(screen.getByTestId('composer-input'), 'Run this prompt: old Real request');
+    await user.click(screen.getByTestId('composer-send'));
+    await screen.findByTestId('agent-busy');
+    await user.click(screen.getByTestId('mode-mock'));
+    await waitFor(() => expect(screen.getByTestId('mode')).toHaveTextContent('Mock'));
+    await user.type(screen.getByTestId('composer-input'), 'Run the clean scenario');
+    await user.click(screen.getByTestId('composer-send'));
+    await act(async () => { release(); });
+    await waitFor(() => expect(screen.queryByTestId('agent-busy')).not.toBeInTheDocument());
+    await nav(user, 'AI Guard');
+    await screen.findByTestId('scenario-card');
+    expect(screen.queryByTestId('real-inspector-result')).not.toBeInTheDocument();
+    expect(calls).toBe(2);
   });
 
   // Review S1/S5 (PR #15): a scenario can refuse or fail one call and go on to another. The Now line, the header tag and the banner must tell the
@@ -492,6 +587,25 @@ describe('the inspection explanation and conversational demo driver', () => {
     // a new send still works after a clear
     await send(user, 'Run the clean scenario');
     await waitFor(() => expect(replies()).toBeGreaterThan(0));
+  });
+
+  it.each([['during typing', 400], ['during the 600ms hold', 1300]])('Clear chat cancels a picked prompt %s, with no late restore or send', async (_phase, elapsed) => {
+    const animated = window.matchMedia;
+    window.matchMedia = (query) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    try {
+      await h.mount({ page: 'agent' });
+      await screen.findByTestId('prompt-bookings');
+      vi.useFakeTimers();
+      fireEvent.change(screen.getByTestId('wtt-select'), { target: { value: 'bookings' } });
+      await act(() => vi.advanceTimersByTimeAsync(elapsed));
+      expect(screen.getByTestId('composer-input')).toHaveValue('Show me my bookings'.slice(0, elapsed < 1000 ? Math.ceil(elapsed / 25) : undefined));
+      fireEvent.click(screen.getByTestId('agent-clear'));
+      expect(screen.getByTestId('composer-input')).toHaveValue('');
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      expect(screen.getByTestId('composer-input')).toHaveValue('');
+      expect(screen.queryByTestId('turns')).not.toBeInTheDocument();
+      expect(agentCalls()).toHaveLength(0);
+    } finally { window.matchMedia = animated; vi.useRealTimers(); }
   });
 
   it('Clear chat is disabled while a request runs', async () => {
