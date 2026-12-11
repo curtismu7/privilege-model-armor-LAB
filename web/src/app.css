@@ -1,6 +1,16 @@
 /* App layout only. Colours, fonts, controls and the dark theme come from styles/standalone-ui.css (loaded first). Tokens only here:
    no colour literals, no dark-mode media queries, breakpoints 600px and 900px only. */
 .app { padding: 0 0 32px; }
+.privilege-product-note { margin: 8px 16px 20px; padding: 12px 14px; border-left: 4px solid var(--accent); background: var(--surface-2); }
+.privilege-product-note strong { display: block; margin-bottom: 4px; }
+.privilege-activity-summary { margin-bottom: 12px; padding: 10px; border: 1px solid var(--console-border); border-left: 4px solid var(--console-link); border-radius: 6px; background: var(--console-card); overflow-wrap: anywhere; }
+.privilege-activity-summary h3 { margin: 0 0 6px; font-size: 0.9375rem; }
+.privilege-activity-summary h4 { margin: 14px 0 4px; font-size: 0.875rem; }
+.privilege-activity-summary p { margin: 0 0 8px; }
+.privilege-activity-summary ul { padding: 0; list-style: none; }
+.privilege-activity-summary li { display: flex; flex-wrap: wrap; gap: 2px 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--console-border); }
+.privilege-activity-summary li strong, .privilege-activity-summary li span { flex: 1 1 100%; }
+.privilege-activity-summary__hint { color: var(--console-muted); font-size: 0.8125rem; }
 html { font-size: var(--fs, 16px); }
 /* The header's layout is the lab's; the controls' look comes from the shared sheet's shell block and top-menu.css. */
 .shell-bar { position: relative; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 -16px; padding: 5px 16px;
@@ -9,7 +19,7 @@ html { font-size: var(--fs, 16px); }
 .shell-bar .shell-brand { flex: 1 1 11rem; max-width: max-content; gap: 10px; font-weight: 700; min-width: 0; }
 /* The shared sheet lets the name break anywhere, which spells it down the bar when room runs out: break between words only. */
 /* At most two lines, so a long name cannot grow the bar; the full name is the title. */
-.shell-bar .shell-brand h1 { margin: 0; color: var(--on-box); line-height: 1.1; overflow-wrap: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.shell-bar .shell-brand h1, .shell-bar .shell-brand__name { margin: 0; color: var(--on-box); line-height: 1.1; overflow-wrap: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .shell-logo { display: inline-grid; place-items: center; flex: none; min-width: 30px; height: 30px; padding: 0 4px; border-radius: 6px; border: 1px solid var(--on-box-line); color: var(--on-box); font: 800 0.8125rem var(--font-mono); }
 .shell-brand .mode-chip { flex: none; }
 .shell-nav { display: flex; gap: 2px; flex: none; }
@@ -44,7 +54,7 @@ html { font-size: var(--fs, 16px); }
 /* Seven tabs and the tools fill a 900px bar: from 600 to 1199px the brand is the logo, and the name (still the page's h1, and its title) is read
    by assistive technology only. Below 600px the tabs move into the Menu sheet and the name comes back instead of the logo. */
 @container shell (min-width: 600px) and (max-width: 1199px) {
-  .shell-bar .shell-brand h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .shell-bar .shell-brand h1, .shell-bar .shell-brand__name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 @container shell (max-width: 599px) { .shell-logo { display: none; } }
 /* Phone: the name, Mode and the Menu button. The tabs live in the sheet (this has to beat the .shell-nav display above). */

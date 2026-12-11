@@ -57,7 +57,7 @@ export function createRealLanes({ env = {}, now = Date.now, log = () => {}, test
       if (source === 'mock') { current = source; revision += 1; return { ok: true, source, revision }; }
       if (source === 'live') return { ok: false, status: 409, error: 'real_not_available', message: 'Select "real" for the configured gateway lanes. There is no separate "live" source.' };
       if (source !== 'real') return { ok: false, status: 400, error: 'bad_source', message: 'source must be "mock" or "real"' };
-      if (!settings.inspector.available && !settings.gemini.available && !settings.agent.available) return { ok: false, status: 409, error: 'real_not_available', message: `AI Guard: ${settings.inspector.reason} Gemini: ${settings.gemini.reason} Demo agent: ${settings.agent.reason}` };
+      if (!settings.inspector.available && !settings.gemini.available && !settings.agent.available) return { ok: false, status: 409, error: 'real_not_available', message: `AI Guard: ${settings.inspector.reason} Gemini: ${settings.gemini.reason} Ping Air Agent: ${settings.agent.reason}` };
       current = source; revision += 1; return { ok: true, source, revision, realAvailable: true };
     },
   };
@@ -142,7 +142,7 @@ export function createRealLanes({ env = {}, now = Date.now, log = () => {}, test
   }
 
   async function agent(message, context) {
-    if (current !== 'real' || !settings.agent.available) throw Object.assign(new Error(current === 'real' ? settings.agent.reason : 'Demo agent Real is not active. Select Real first.'), { code: 'agent_not_available', status: 409 });
+    if (current !== 'real' || !settings.agent.available) throw Object.assign(new Error(current === 'real' ? settings.agent.reason : 'Ping Air Agent Real is not active. Select Real first.'), { code: 'agent_not_available', status: 409 });
     // /api/agent already serializes one workspace; independent tabs must not share a global provider lock.
     agentActive += 1;
     const observed = [];
@@ -169,7 +169,7 @@ export function createRealLanes({ env = {}, now = Date.now, log = () => {}, test
   return {
     mode,
     available: () => settings.inspector.available || settings.gemini.available || settings.agent.available,
-    reason: () => settings.inspector.available || settings.gemini.available || settings.agent.available ? null : `AI Guard: ${settings.inspector.reason} Gemini: ${settings.gemini.reason} Demo agent: ${settings.agent.reason}`,
+    reason: () => settings.inspector.available || settings.gemini.available || settings.agent.available ? null : `AI Guard: ${settings.inspector.reason} Gemini: ${settings.gemini.reason} Ping Air Agent: ${settings.agent.reason}`,
     status: () => ({ inspector: laneView(settings.inspector, 'inspector'), gemini: laneView(settings.gemini, 'gemini'), agent: { available: settings.agent.available, reason: settings.agent.reason, active: current === 'real' && settings.agent.available, busy: agentActive > 0, via: settings.agent.available ? scrubFactory(settings.agent.secret)(settings.agent.url, 300) : null, model: settings.agent.model, protocol: settings.agent.protocol, limits: { maxMessageChars: 2000, maxToolCalls: 4, timeoutMs: agentTimeout } }, liveActive }),
     allowedHosts: () => current === 'real' ? [...new Set([settings.inspector, settings.gemini, settings.agent].filter((l) => l.available && !l.loopbackTest).map((l) => l.host))] : [],
     inspect,

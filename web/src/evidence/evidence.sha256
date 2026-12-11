@@ -1,4 +1,4 @@
-# sha256 of the files apps copy unchanged into web/src/evidence/. Re-pin: shasum -a 256 ActorCard.jsx CallLine.jsx MovieReel.jsx RunRecord.jsx SequenceView.jsx StepDetailPanel.jsx Tag.jsx callFixes.test.jsx callLine.test.jsx calls.js evidence.css evidence.test.jsx evidenceFive.test.jsx fixtures.js lanes.js safeText.js
+# sha256 of the vendored shared package (subset: files this lab carries).
 6edb1fdb044ae9c6ff77c0bfb45eeba964ac116d1f7d5e1090adcb7ce9dc5acf  ActorCard.jsx
 2ae61a626b3ab8244a624c7491cc641601468513e728b36db9449ddb63b40785  CallLine.jsx
 5c34619928ceb5ac75b4c5848184807ac4bc688b8757636f0dc9c3657393720a  MovieReel.jsx

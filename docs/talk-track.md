@@ -6,7 +6,7 @@
 
 ## Before you start
 
-Start with the distinction on the Demo agent and AI Guard pages: **Model Armor inspects content and supplies findings; it does not decide what the agent may do.** In this lab, the LLM key's policy decides what a finding does. Enforcing blocks a call with a finding. Advisory logs the finding and the call continues. Neither the AI Guard provider nor the model makes that policy choice. A blocked prompt never reaches the model; a blocked response was produced but is withheld.
+Start with the product distinction on the Ping Air Agent and AI Guard pages: **you are selling PingOne Privilege, not Model Armor.** Privilege is the control point for an agent's AI access. Model Armor is one inspector it can call: **the inspector supplies findings; the LLM key's policy decides what happens next.** You can replace or remove the inspector without changing the story of who governs the agent. In this lab, the key's policy decides what a finding does. Enforcing blocks a call with a finding. Advisory logs the finding and the call continues. Neither the AI Guard provider nor the model makes that policy choice. A blocked prompt never reaches the model; a blocked response was produced but is withheld.
 
 Then say what is sourced and what is not. The only claims taken from the 2026-11-21 release notes are these: a key can use an AI Guard provider, a key has one, and an authority setting can hold it advisory. Everything else on the screen is this lab's own model and is labelled UNVERIFIED. The Model Armor on this page is a deterministic local stub, not Google Cloud Model Armor, and its rules do not demonstrate Google's detection behavior. Open with the MOCK modal and read its line aloud before you press Got it.
 
@@ -62,9 +62,9 @@ The key starts with the Model Armor stub. Select the Azure stub and the first is
 
 Ask for two AI Guard providers in one request. It is refused with a named error and the key keeps what it had; run a prompt afterwards to show the first AI Guard provider is still in place. The release notes say a key has one AI Guard provider; the refusal and its wording are the lab's.
 
-## Demo agent
+## Ping Air Agent
 
-The lab opens on Demo agent. First ask what Model Armor does (the first Try one chip). The answer repeats the separation of findings from the key's policy and names the stub. Then pick Show advisory versus enforcing. On the right, walk the steps: the key change, the advisory call through the AI Gateway that is answered, then the enforcing one that is refused, each with its inspection. Under the evidence every action is listed with its actual run ID, and Open run in AI Guard takes you to the ordinary AI Guard findings and evidence. Words the agent cannot act on come back as its question, and nothing runs. In Mock the language is a small deterministic command parser, not an LLM. In Real only the owner-configured agent route proposes the same bounded tools. Do not ask for an arbitrary task: unknown requests are refused, and provider failure never falls back to a Mock answer.
+The lab opens on Ping Air Agent. Leave the category on Quick actions and ask what Model Armor does: a preset fills the composer briefly before the existing Send sends it once. The answer repeats the separation of findings from the key's policy and names the stub. Then pick Show advisory versus enforcing and open Show details. In Agent activity or Details, walk the steps: the key change, the advisory call through the AI Gateway that is answered, then the enforcing one that is refused, each with its inspection. Under the evidence every action is listed with its actual run ID, and Open run in AI Guard takes you to the ordinary AI Guard findings and evidence. Words the agent cannot act on come back as its question, and nothing runs. In Mock the language is a small deterministic command parser, not an LLM. In Real only the owner-configured agent route proposes the same bounded tools. Do not ask for an arbitrary task: unknown requests are refused, and provider failure never falls back to a Mock answer.
 
 ## Gemini Live path
 

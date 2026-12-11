@@ -4,17 +4,16 @@ import App, { MODE_LINES } from "../App.jsx";
 import { validateConfig } from "../../../server/src/customer.js";
 import { AIRLINE, RETIRED_AIRLINE_NAMES } from "../../../server/src/brand/airlineBrand.js";
 import { jsonResponse } from "./harness.js";
-import { nav, screen, text, useLabHarness, waitFor, within } from "./util.jsx";
+import { nav, screen, text, useLabHarness, waitFor, within, chooseVertical } from "./util.jsx";
 
 const h = useLabHarness();
-const PAGES = ["Demo agent", "AI Guard", "Gemini Live", "Vertex AI", "Diagram", "Stories and talk track", "Limits (UNVERIFIED)"];
+const PAGES = ["Ping Air Agent", "AI Guard", "Gemini Live", "Vertex AI", "Diagram", "Stories and talk track", "Limits (UNVERIFIED)"];
 
 describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
   it("the default Inspector page names the customer in its intro; another pack shows its own brand", async () => {
     const user = await h.mount();
     expect(text("head-intro")).toMatch(new RegExp(`^${AIRLINE.name} runs the passenger chat assistant through one LLM key\\. The key holds one AI Guard provider`));
-    await user.click(screen.getByTestId("view-menu"));
-    await user.click(screen.getByTestId("view-vertical-finance"));
+    await chooseVertical(user, "finance");
     await waitFor(() => expect(text("head-intro")).toMatch(/^Fabrikam Bank runs the advisor briefing assistant through one LLM key\./));
     expect(text("head-intro")).not.toContain(RETIRED_AIRLINE_NAMES[0]);
   });
@@ -181,6 +180,17 @@ describe("shell: mode modal, mode toggle, presenter, talk track, reset", () => {
     await user.click(screen.getByTestId("about-limits-link"));
     await waitFor(() => expect(window.location.hash).toBe("#limits"));
     await screen.findByTestId("limits-sourced");
+  });
+
+  it("header Reset keeps the selected business cast after the current lab handle changes", async () => {
+    const user = await h.mount();
+    await chooseVertical(user, "finance");
+    await waitFor(() => expect(text("head-intro")).toContain("Fabrikam Bank"));
+    await user.click(screen.getByTestId("reset"));
+    await waitFor(() => expect(text("reset-note")).toContain("Reset: the key is back"));
+    expect(text("head-intro")).toContain("Fabrikam Bank");
+    expect(h.lab.calls.at(-1)).not.toBeNull();
+    expect(h.lab.calls.filter((c) => c.path === "/api/story").at(-1).search).toBe("?vertical=finance");
   });
 
   it("every page has a first-level heading and the page's own intro line", async () => {

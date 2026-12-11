@@ -7,21 +7,30 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkPin as checkStoryPin } from './story-checkPin.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 
 // pin file -> the folder its files live in. A pin line is `<hash>  <file>`, or `<hash>  shared/.../<file>`; gatewayTrace.js lives in server/src.
 const GROUPS = [
-  { pin: 'web/src/top-menu/top-menu.sha256', dir: 'web/src/top-menu', files: ['TopMenu.jsx', 'top-menu.css', 'ReleaseNotes.jsx', 'ShellBar.jsx', 'pageScroll.js', 'ping-identity.svg'] },
+  { pin: 'web/src/top-menu/top-menu.sha256', dir: 'web/src/top-menu', files: ['TopMenu.jsx', 'ShellBar.jsx', 'ping-identity.svg', 'top-menu.css', 'ReleaseNotes.jsx', 'pageScroll.js'] },
   { pin: 'web/src/floating-dialog/floating-dialog.sha256', dir: 'web/src/floating-dialog', files: ['FloatingDialog.jsx', 'floating-dialog.css', 'floating-dialog.test.jsx', 'geometry.js', 'useFloatingPanel.js'] },
   { pin: 'web/src/diagram-kit/diagram-kit.sha256', dir: 'web/src/diagram-kit', files: ['DiagramKit.jsx', 'DiagramKit.test.jsx', 'diagram-kit.css', 'diagramKit.js', 'diagramKit.test.js'] },
   { pin: 'web/src/gateway-trace/gateway-trace.sha256', dir: 'web/src/gateway-trace', files: ['GatewayTrace.jsx', 'gateway-trace.css', 'gateway-trace.test.jsx'], server: { 'gatewayTrace.js': 'server/src/gatewayTrace.js' } },
   { pin: 'web/src/mode-modal/mode-modal.sha256', dir: 'web/src/mode-modal', files: ['ModeModal.jsx', 'mode-modal.css'] },
-  { pin: 'web/src/components/JsonPane.sha256', dir: 'web/src/components', files: ['JsonPane.jsx'] },
+  { pin: 'web/src/json/JsonPane.sha256', dir: 'web/src/json', files: ['JsonPane.jsx'] },
   { pin: 'server/src/shelfLink.sha256', dir: 'server/src', files: ['shelfLink.js'] }, // shared/shelf-link-server (the header's Shelf link is TopMenu's own `shelf` prop)
   { pin: 'web/src/error-boundary/error-boundary.sha256', dir: 'web/src/error-boundary', files: ['ErrorBoundary.jsx'] }, // shared/error-boundary (Beat needs it)
 ];
+
+// The Console agent package also carries canonical Story components, including their server copy.
+test('canonical story sources and their server copies match web/src/story/story.sha256', () => {
+  assert.deepEqual(checkStoryPin(root), []);
+  const pins = fs.readFileSync(path.join(root, 'scripts/story-checkPin.sha256'), 'utf8').trim().split(/\s+/);
+  assert.match(pins[0], /^[0-9a-f]{64}$/);
+  assert.equal(sha(path.join(root, 'scripts/story-checkPin.mjs')), pins[0], 'must match canonical shared/story source');
+});
 
 // The agent-run kit (final UI standard): each pin is the shared package's own file, every line `<hash>  <path relative to the folder>`.
 const KITS = [
@@ -53,8 +62,16 @@ for (const g of GROUPS) {
   });
 }
 
-test('JsonPane.css matches its own pin (a bare hash), and the vendored component test is present', () => {
+test('JsonPane compatibility adapter keeps its own hash and exports the canonical implementation', () => {
   const dir = path.join(root, 'web/src/components');
+  assert.equal(sha(path.join(dir, 'JsonPane.jsx')), fs.readFileSync(path.join(dir, 'JsonPane.sha256'), 'utf8').trim().split(/\s+/)[0]);
+  const adapter = fs.readFileSync(path.join(dir, 'JsonPane.jsx'), 'utf8');
+  assert.match(adapter, /export \* from "\.\.\/json\/JsonPane\.jsx"/);
+  assert.equal(sha(path.join(root, 'web/src/json/JsonPane.jsx')), '23b77832335718e30b6f62322f520ac6ada3d84be703316fa805b72bede4b48b');
+});
+
+test('JsonPane.css matches its own pin (a bare hash), and the vendored component test is present', () => {
+  const dir = path.join(root, 'web/src/json');
   assert.equal(sha(path.join(dir, 'JsonPane.css')), fs.readFileSync(path.join(dir, 'JsonPane.css.sha256'), 'utf8').trim());
   assert.ok(fs.existsSync(path.join(dir, 'jsonpane.test.jsx')));
 });

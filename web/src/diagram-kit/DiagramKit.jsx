@@ -36,7 +36,7 @@ const sameBoxes = (a, b) => a.length === b.length && a.every((n, i) => n.id === 
  * @param onSelect  (item) => void : makes a label clickable (it then takes clicks); without it labels take none, so boxes under them stay draggable
  * @param fallback  { w, h } the size to assume for a box React Flow has not measured yet
  */
-export function EdgeLabels({ items, pointFor, present = false, onSelect, fallback = { w: 180, h: 60 } }) {
+export function EdgeLabels({ items, pointFor, present = false, onSelect, fallback = { w: 180, h: 60 }, compactGrid = false }) {
   const boxes = useStore(useMemo(() => boxesOf(fallback), [fallback.w, fallback.h]), sameBoxes); // eslint-disable-line react-hooks/exhaustive-deps
   const els = useRef(new Map());
   const observer = useRef(null);
@@ -54,14 +54,16 @@ export function EdgeLabels({ items, pointFor, present = false, onSelect, fallbac
     return () => observer.current.disconnect();
   }, []);
   const placed = useMemo(() => {
+    // Every label has an actual path centre or measured candidate; an empty pre-run list
+
     const by = new Map(boxes.map((b) => [b.id, b]));
     const input = items.flatMap((e) => {
       const a = by.get(e.source); const b = by.get(e.target);
       const from = a && pointFor(a, e.sourceHandle); const to = b && pointFor(b, e.targetHandle);
       return from && to && e.text ? [{ id: e.id, text: e.text, from, to, prefer: e.prefer ?? 0, sag: e.sag, size: sizes.get(e.id) }] : [];
     });
-    return placeLabels({ edges: input, boxes, fontPx: present ? 14 : 11 });
-  }, [boxes, items, present, sizes, pointFor]);
+    return placeLabels({ edges: input, boxes, fontPx: present ? 14 : 11, compactGrid });
+  }, [boxes, items, present, sizes, pointFor, compactGrid]);
   for (const item of items) {
     // A caller-supplied centre is exact (for example, a phone's tested clear corridor); other labels avoid boxes.
     if (item.at && placed.has(item.id)) placed.set(item.id, { ...placed.get(item.id), ...item.at });
@@ -73,7 +75,7 @@ export function EdgeLabels({ items, pointFor, present = false, onSelect, fallbac
         const cls = `dk-label${e.active ? " dk-label--on" : ""}${e.dim ? " dk-label--dim" : ""}${e.selected ? " dk-label--sel" : ""}${onSelect ? " dk-label--click" : ""}`;
         return (
           <div key={e.id} ref={(el) => { if (el) { els.current.set(e.id, el); observer.current?.observe(el); } else els.current.delete(e.id); }} data-label-id={e.id} data-testid={`dk-label-${e.id}`}
-            className={cls} style={{ ...e.style, transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)`, zIndex: e.active ? 3 : 1 }} onClick={onSelect ? () => onSelect(e) : undefined}>{e.text}</div>
+            className={cls} title={e.title} data-graph-x={at.x} data-graph-y={at.y} style={{ ...e.style, transform: `translate(-50%, -50%) translate(${at.x}px, ${at.y}px)`, zIndex: e.active ? 3 : 1 }} onClick={onSelect ? () => onSelect(e) : undefined}>{e.text}</div>
         );
       })}
     </ViewportPortal>
