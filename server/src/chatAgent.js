@@ -146,7 +146,7 @@ export function parseMockRequest(message) {
     const route = /(?:from|out of)\s+([A-Za-z]{3})\b/i.exec(text); const to = /(?:to|into)\s+([A-Za-z]{3})\b/i.exec(text);
     return { toolCalls: [call('book_flight', { ...(to ? { to: to[1].toUpperCase() } : {}), ...(route ? { from: route[1].toUpperCase() } : {}) })] };
   }
-  const ref = /\b(PA\d{3}-[A-Z0-9-]{1,24})\b/i.exec(text);
+  const ref = /\b(PA(?:\d[A-Z][A-Z0-9]{2}|\d{2,4}-\d{1,6}))\b/i.exec(text);
   if (ref && /\bbooking|ref(?:erence)?|trip\b/i.test(text)) return { toolCalls: [call('lookup_booking', { ref: ref[1].toUpperCase() })] };
 
   if (asksForBookings(message)) return { toolCalls: [call('show_bookings')] };
@@ -224,8 +224,8 @@ export function validateToolCalls(body, scrub = (s) => s, mode = 'real') {
         args = { flight: f };
       }
       else if (c.tool === 'lookup_booking') {
-        if (Object.keys(c.arguments).length !== 1 || !c.arguments.ref) throw new Error('lookup_booking accepts exactly {ref:"PA204-001"}');
-        if (!/^PA\d{3}-[A-Z0-9-]{1,24}$/i.test(String(c.arguments.ref))) throw new Error('lookup_booking ref looks like PA204-001');
+        if (Object.keys(c.arguments).length !== 1 || !c.arguments.ref) throw new Error('lookup_booking accepts exactly {ref:"PA7K2Q"}');
+        if (!/^PA(?:\d[A-Z][A-Z0-9]{2}|\d{2,4}-\d{1,6})$/i.test(String(c.arguments.ref))) throw new Error('lookup_booking ref looks like PA7K2Q or PA204-001');
         args = { ref: String(c.arguments.ref).toUpperCase() };
       }
       else if (c.tool === 'book_flight') {

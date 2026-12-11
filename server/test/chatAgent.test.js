@@ -549,8 +549,22 @@ test('REAL AGENT: "Show me my bookings" is answered by the lab from its sample d
 test('TRAVEL: the "Show my booking" preset finds its sample booking', async () => {
   const lab = await startLab();
   try {
-    const r = await lab.send('POST', '/api/agent', { message: 'Show my booking PA204-JMAR' }, { 'x-workspace': 'travel-preset' });
+    const r = await lab.send('POST', '/api/agent', { message: 'Show my booking PA7K2Q' }, { 'x-workspace': 'travel-preset' });
     assert.equal(r.status, 200, r.text);
-    assert.match(r.json.assistantText, /Booking PA204-JMAR: Confirmed, on PA 204/);
+    assert.match(r.json.assistantText, /Booking PA7K2Q: Confirmed, on PA 214/);
+  } finally { await lab.close(); }
+});
+
+test('TRAVEL: one bookings list - a booked flight shows up in "my bookings", per workspace, until Reset', async () => {
+  const lab = await startLab();
+  const say = async (message, ws) => (await lab.send('POST', '/api/agent', { message }, { 'x-workspace': ws })).json;
+  const refs = (r) => r.actions.find((x) => x.tool === 'show_bookings').bookings.map((b) => b.ref);
+  try {
+    const made = (await say('Book me the next SFO to DEN flight', 'one-a')).actions[0].result.booking;
+    assert.deepEqual(refs(await say('Show me my bookings', 'one-a')), ['PA7K2Q', 'PA9M4T', 'PA3H8W', made]);
+    assert.equal((await say(`Show my booking ${made}`, 'one-a')).actions[0].result.flight, 'PA 204');
+    assert.equal((await say('Show me my bookings', 'one-b')).actions[0].bookings.length, 3);
+    await say('Reset this demo', 'one-a');
+    assert.equal((await say('Show me my bookings', 'one-a')).actions[0].bookings.length, 3);
   } finally { await lab.close(); }
 });
